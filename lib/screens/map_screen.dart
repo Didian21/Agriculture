@@ -480,11 +480,6 @@ class PagsanjanMapBoundaryPickerScreen extends StatefulWidget {
 }
 
 class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryPickerScreen> {
-<<<<<<< HEAD
-  late final List<LatLng> _boundaryPoints = List.from(widget.initialBoundary);
-  final MapController _mapController = MapController();
-  bool _isDraggingMarker = false;
-=======
   late final List<List<LatLng>> _plots = () {
     if (widget.initialPlots.isNotEmpty) {
       return widget.initialPlots.map((p) => List<LatLng>.from(p)).toList();
@@ -499,7 +494,6 @@ class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryP
   bool _isHectaresUnit = true;
 
   List<LatLng> get _currentBoundaryPoints => _plots[_activePlotIndex];
->>>>>>> origin/nhiel4
 
   double _calcAreaSqM(List<LatLng> points) {
     if (points.length < 3) return 0.0;
@@ -693,9 +687,8 @@ class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryP
           PagsanjanMapWidget(
             initialCenter: widget.initialCenter,
             initialZoom: 15.5,
-            isDraggingMarker: _isDraggingMarker,
+            isDraggingMarker: false,
             extraPolygons: [
-<<<<<<< HEAD
               ...widget.existingFarms.where((f) => f.boundaryPoints.length >= 3).map((f) {
                 final isSameOwner = widget.farmerId != null && (f.farmerId == widget.farmerId || f.farmerName.toLowerCase() == (widget.farmerName ?? '').toLowerCase());
                 return Polygon(
@@ -707,83 +700,6 @@ class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryP
                   borderStrokeWidth: 2.5,
                 );
               }),
-              if (_boundaryPoints.length >= 3)
-                Polygon(
-                  points: _boundaryPoints,
-                  color: overlappingFarm != null
-                      ? Colors.red.withValues(alpha: 0.4)
-                      : const Color(0xFF0284C7).withValues(alpha: 0.3),
-                  borderColor: overlappingFarm != null ? Colors.red : widget.primaryColor,
-                  borderStrokeWidth: 3.5,
-                ),
-            ],
-            extraPolylines: _boundaryPoints.length >= 2
-                ? [
-                    Polyline(
-                      points: _boundaryPoints.length >= 3
-                          ? [..._boundaryPoints, _boundaryPoints.first]
-                          : _boundaryPoints,
-                      color: overlappingFarm != null ? Colors.red : widget.primaryColor,
-                      strokeWidth: 3.5,
-                    ),
-                  ]
-                : [],
-            mapController: _mapController,
-            markers: [
-              ..._boundaryPoints.asMap().entries.map((e) {
-                final i = e.key;
-                final point = e.value;
-                return Marker(
-                  key: ValueKey('drag_handle_picker_$i'),
-                  point: point,
-                  width: 52,
-                  height: 52,
-                  child: Listener(
-                    behavior: HitTestBehavior.opaque,
-                    onPointerDown: (_) => _isDraggingMarker = true,
-                    onPointerUp: (_) => Future.delayed(const Duration(milliseconds: 150), () => _isDraggingMarker = false),
-                    onPointerCancel: (_) => _isDraggingMarker = false,
-                    onPointerMove: (event) {
-                      try {
-                        _isDraggingMarker = true;
-                        final camera = _mapController.camera;
-                        final currentScreenPoint = camera.latLngToScreenPoint(_boundaryPoints[i]);
-                        final newScreenPoint = math.Point(
-                          currentScreenPoint.x + event.delta.dx,
-                          currentScreenPoint.y + event.delta.dy,
-                        );
-                        final newLatLng = camera.pointToLatLng(newScreenPoint);
-                        setState(() {
-                          _boundaryPoints[i] = newLatLng;
-                        });
-                      } catch (_) {}
-                    },
-                    child: Container(
-                      width: 52,
-                      height: 52,
-                      color: Colors.transparent,
-                      child: Center(
-                        child: Container(
-                          width: 28,
-                          height: 28,
-                          decoration: BoxDecoration(
-                            color: widget.primaryColor,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6)],
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${i + 1}',
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-=======
-              ...widget.existingFarms.where((f) => f.boundaryPoints.length >= 3).map((f) => Polygon(
-                points: f.boundaryPoints,
-                color: Colors.red.withValues(alpha: 0.15),
-                borderColor: Colors.redAccent,
-                borderStrokeWidth: 2.0,
-              )),
               for (int pIdx = 0; pIdx < _plots.length; pIdx++)
                 if (_plots[pIdx].length >= 3)
                   Polygon(
@@ -839,7 +755,6 @@ class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryP
                             width: 8,
                             height: 8,
                             decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
->>>>>>> origin/nhiel4
                           ),
                         ),
                       ),
@@ -848,27 +763,7 @@ class _PagsanjanMapBoundaryPickerScreenState extends State<PagsanjanMapBoundaryP
                 );
               }),
             ],
-<<<<<<< HEAD
-            onTap: (point) {
-              if (_isDraggingMarker) return;
-              try {
-                final camera = _mapController.camera;
-                final tapScreen = camera.latLngToScreenPoint(point);
-                for (final p in _boundaryPoints) {
-                  final pScreen = camera.latLngToScreenPoint(p);
-                  final dx = tapScreen.x - pScreen.x;
-                  final dy = tapScreen.y - pScreen.y;
-                  if (dx * dx + dy * dy < 30 * 30) {
-                    return; // Tapped near an existing handle - do not add point!
-                  }
-                }
-              } catch (_) {}
-
-              setState(() => _boundaryPoints.add(point));
-            },
-=======
             onTap: (point) => setState(() => _currentBoundaryPoints.add(point)),
->>>>>>> origin/nhiel4
           ),
 
           // MULTI-PLOT TABS BAR (When farmer has multiple separate land parcels)

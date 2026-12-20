@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/dss_catalog.dart';
 import '../../../core/tr.dart';
@@ -8,6 +9,8 @@ import '../../../l10n/app_localizations.dart';
 import '../../../main.dart';
 import '../../../models/farm_record.dart';
 import '../../../models/farm_store.dart';
+import '../../../models/farmer.dart' hide FarmRecord;
+import '../../../services/account_service.dart';
 import '../../../services/crop_calendar.dart';
 import '../../../services/dss_planner.dart';
 import '../../../services/soil_moisture_service.dart';
@@ -72,6 +75,27 @@ class _HomeTabState extends State<HomeTab> {
 
     final rain = {for (final d in w.daily) dayOnly(d.date): DayRain(d.rainMm, d.rainChance)};
 
+    final accountService = Provider.of<AccountService>(context);
+    final username = p.currentUsername ?? profile.name;
+    final key = username.trim().toLowerCase();
+    final farmerAccount = accountService.farmers.firstWhere(
+      (f) => f.username.trim().toLowerCase() == key || f.profileName.trim().toLowerCase() == key || f.contactNumber == username,
+      orElse: () => Farmer(id: '', username: username, password: '', profileName: profile.name, barangay: profile.barangay, organization: 'Independent'),
+    );
+
+    final announcements = accountService.posts.where((post) {
+      final target = (post['targetOrg'] ?? post['targetAssociation'] ?? post['target_org'] ?? 'All').toString().trim();
+      final farmerOrg = farmerAccount.organization.trim();
+
+      if (target == 'All' || target == 'All Associations' || target == 'Choose Association' || target.isEmpty) {
+        return true;
+      }
+      if (farmerOrg.isEmpty || farmerOrg == 'Not Associated' || farmerOrg == 'Walang Samahan') {
+        return target == 'Not Associated' || target == 'Walang Samahan' || target == 'Independent';
+      }
+      return target.toLowerCase() == farmerOrg.toLowerCase() || farmerOrg.toLowerCase().contains(target.toLowerCase());
+    }).toList();
+
     return AnimatedTabList(items: [
       _Greeting(
         title: '${_greeting(t)}, $firstName!',
@@ -83,6 +107,11 @@ class _HomeTabState extends State<HomeTab> {
       // NGAYON: babala at mga gawain
       AlertSection(alerts: WeatherAlertService().fromForecast(w), admin: _admin),
       const SizedBox(height: 12),
+
+      // MAO ANNOUNCEMENTS & ADVISORIES FROM SUPABASE REALTIME
+      _officeAnnouncementsSection(context, announcements),
+      if (announcements.isNotEmpty) const SizedBox(height: 12),
+
       ReminderSummaryCard(maxItems: 3, rain: rain),
       WeatherCard(w: w, updated: p.lastUpdated, stale: p.weatherStale, place: profile.barangay),
       const SizedBox(height: 16),
@@ -126,6 +155,120 @@ class _HomeTabState extends State<HomeTab> {
       ),
       const SizedBox(height: 24),
     ]);
+  }
+
+  Widget _officeAnnouncementsSection(BuildContext context, List<Map<String, dynamic>> announcements) {
+    if (announcements.isEmpty) return const SizedBox.shrink();
+
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0056B3).withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.campaign_rounded, color: Color(0xFF0056B3), size: 22),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(context, 'Mga Anunsyo mula sa MAO Office', 'Office Announcements & Advisories'),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF0056B3)),
+                    ),
+                    Text(
+                      tr(context, 'Mga huling balita at payo mula sa Admin at Technician', 'Latest news and advisories from Admin & Technician'),
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0056B3),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${announcements.length}',
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          ...announcements.map((post) {
+            final title = (post['title'] ?? post['title_tagalog'] ?? '').toString();
+            final content = (post['content'] ?? post['content_tagalog'] ?? '').toString();
+            final dateStr = (post['date'] ?? '').toString();
+            final category = (post['category'] ?? 'General Advisory').toString();
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF003875), Color(0xFF0056B3)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          category,
+                          style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (dateStr.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '📅 $dateStr',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFFBFDBFE)),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    content,
+                    style: const TextStyle(fontSize: 12.5, color: Colors.white, height: 1.4),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
   }
 }
 

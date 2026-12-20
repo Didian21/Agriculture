@@ -88,7 +88,7 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedIndex = 0; // 0..6 for the 7 main modules
-  int _historicalTableIndex = 0; // 0 = MAO Production Dataset, 1 = Vegetable Market & Farmgate Prices
+  final int _historicalTableIndex = 0; // 0 = MAO Production Dataset, 1 = Vegetable Market & Farmgate Prices
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -428,7 +428,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
   final ScrollController _cropAreaBrgyScrollController = ScrollController();
 
   int _table1Page = 0;
-  int _table2Page = 0;
+  final int _table2Page = 0;
   static const int _pageSize = 10;
 
   String _mlCropSearchQuery = '';
@@ -3726,7 +3726,7 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       Color cardBorder,
       Color primaryAccent,
       ) {
-    final orgs = ['All', ...service.activeFarmers.map((f) => f.organization).where((o) => o.trim().isNotEmpty).toSet().toList()];
+    final orgs = ['All', ...service.activeFarmers.map((f) => f.organization).where((o) => o.trim().isNotEmpty).toSet()];
     final farmers = service.activeFarmers.where((f) {
       final query = _searchQuery.toLowerCase();
       final matchesQuery = f.profileName.toLowerCase().contains(query) ||
@@ -5454,21 +5454,6 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (dialogErrorBanner != null) ...[
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            margin: const EdgeInsets.only(bottom: 14),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFEF2F2),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: const Color(0xFFFCA5A5)),
-                            ),
-                            child: Text(dialogErrorBanner!, style: const TextStyle(color: Color(0xFF991B1B), fontSize: 12, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-
-                        // SECTION HEADER 1: PERSONAL INFO
                         Row(
                           children: [
                             const Icon(Icons.badge_rounded, size: 18, color: Color(0xFF0056B3)),
@@ -6995,8 +6980,8 @@ if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
                               DataCell(Text(r.season ?? 'Dry/Wet', style: TextStyle(color: textColor))),
                               DataCell(Text('${r.year} · ${r.month}', style: TextStyle(color: textColor))),
                               DataCell(Text(
-                                (r.harvestDate != null && r.harvestDate!.isNotEmpty)
-                                    ? r.harvestDate!
+                                (r.harvestDate.isNotEmpty)
+                                    ? r.harvestDate
                                     : (r.plantingDate ?? '-'),
                                 style: TextStyle(color: textColor),
                               )),

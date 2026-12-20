@@ -237,7 +237,7 @@ class PagriLogo extends StatelessWidget {
       AppConstants.logoAsset,
       height: height,
       fit: BoxFit.contain,
-      errorBuilder: (_, __, ___) => CircleAvatar(
+      errorBuilder: (_, _, _) => CircleAvatar(
         radius: height / 2,
         backgroundColor: AppColors.fern,
         child: Icon(Icons.eco, color: Colors.white, size: height * 0.6),
@@ -259,7 +259,7 @@ class PagriApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => FarmInputProvider()..load()),
       ],
       child: Consumer<DashboardProvider>(
-        builder: (_, p, __) => MaterialApp(
+        builder: (_, p, _) => MaterialApp(
           title: 'PAGRI - Pagsanjan Agriculture',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,

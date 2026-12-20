@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../core/crop_l10n.dart';
 import '../core/crop_names.dart';
 import 'crop_photo.dart';
 import '../l10n/app_localizations.dart';

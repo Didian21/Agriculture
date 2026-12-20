@@ -366,11 +366,12 @@ class _DssTabState extends State<DssTab> {
     final accountService = Provider.of<AccountService>(context);
     final username = widget.p.currentUsername ?? '';
     final key = username.trim().toLowerCase();
-    final farmer = accountService.farmers.firstWhere(
+    final dynamic s = accountService;
+    final farmer = (s.farmers as List<Farmer>).firstWhere(
           (f) => f.username.trim().toLowerCase() == key || f.profileName.trim().toLowerCase() == key || f.contactNumber == username,
       orElse: () => Farmer(id: '', username: username, password: '', profileName: username, barangay: ''),
     );
-    final dynamic farm = accountService.farms.cast<dynamic>().firstWhere(
+    final dynamic farm = (s.farms as List<dynamic>).cast<dynamic>().firstWhere(
           (f) =>
       f != null &&
           (f.farmerId == farmer.id ||
@@ -412,11 +413,12 @@ class _DssTabState extends State<DssTab> {
     final accountService = Provider.of<AccountService>(context);
     final username = widget.p.currentUsername ?? '';
     final key = username.trim().toLowerCase();
-    final farmer = accountService.farmers.firstWhere(
+    final dynamic s = accountService;
+    final farmer = (s.farmers as List<Farmer>).firstWhere(
           (f) => f.username.trim().toLowerCase() == key || f.profileName.trim().toLowerCase() == key || f.contactNumber == username,
       orElse: () => Farmer(id: '', username: username, password: '', profileName: username, barangay: ''),
     );
-    final dynamic farm = accountService.farms.cast<dynamic>().firstWhere(
+    final dynamic farm = (s.farms as List<dynamic>).cast<dynamic>().firstWhere(
           (f) =>
       f != null &&
           (f.farmerId == farmer.id ||
@@ -431,7 +433,16 @@ class _DssTabState extends State<DssTab> {
 
   Future<void> _openEditor() async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FarmShapeEditor()));
-    if (mounted) setState(() {});
+    if (mounted) {
+      final polyHa = _store.current.polygonHa;
+      if (polyHa > 0) {
+        setState(() {
+          _areaC.text = _sqm ? _fmtNum(polyHa * 10000) : polyHa.toStringAsFixed(2);
+        });
+      } else {
+        setState(() {});
+      }
+    }
   }
 
   Future<void> _save() async {
@@ -443,9 +454,29 @@ class _DssTabState extends State<DssTab> {
     setState(() => _editingId = id);
     await _saveCostOv(id);
     if (mounted) setState(() => _costDirty = false);
+
+    // Save/Upsert to Supabase 'farmer_plantings' table
+    try {
+      final navCtx = context;
+      final accountService = Provider.of<AccountService>(navCtx, listen: false);
+      final username = widget.p.currentUsername ?? '';
+      final plan = _plan;
+      await (accountService as dynamic).saveFarmerPlanting(
+        farmerUsername: username,
+        crop: dssCropName(_crop!, false),
+        hectares: a,
+        plantedOn: _planted,
+        lastYieldKg: plan?.yMid,
+        costPhp: plan?.totalCost,
+        customId: id,
+      );
+    } catch (e) {
+      debugPrint('Supabase save error in _save(): $e');
+    }
+
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr(context, 'Na-save ang tanim. Makikita na ito sa Home at Aking Bukid.', 'Crop saved. You can now see it in Home and My Farm.')),
+      content: Text(tr(context, 'Na-save ang tanim sa Supabase. Makikita na ito sa Home at Aking Bukid.', 'Crop saved to Supabase. You can now see it in Home and My Farm.')),
     ));
   }
 
@@ -474,6 +505,9 @@ class _DssTabState extends State<DssTab> {
 
       // Mga tanim (siksik)
       _farmStrip(context, total),
+      const SizedBox(height: 12),
+
+      _technicianPlotAdvisoryCard(context),
       const SizedBox(height: 12),
 
       // Planuhin / Resulta
@@ -548,6 +582,26 @@ class _DssTabState extends State<DssTab> {
             ]),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 4, children: [
+              if (_store.current.polygonHa > 0)
+                ActionChip(
+                  avatar: const Icon(Icons.map_rounded, size: 16, color: Color(0xFF166534)),
+                  backgroundColor: const Color(0xFFDCFCE7),
+                  side: const BorderSide(color: Color(0xFF166534), width: 1.2),
+                  label: Text(
+                    tr(
+                      context,
+                      '🌾 Gamitin ang Iginuhit na Pwesto (${_store.current.polygonHa.toStringAsFixed(2)} ha)',
+                      '🌾 Use Drawn Plot Area (${_store.current.polygonHa.toStringAsFixed(2)} ha)',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _areaC.text = _sqm ? _fmtNum(_store.current.polygonHa * 10000) : _store.current.polygonHa.toStringAsFixed(2);
+                    });
+                    _go(_nextMissing(1));
+                  },
+                ),
               if (total != null && others > 0 && avail! > 0.005)
                 ActionChip(
                   avatar: const Icon(Icons.straighten_rounded, size: 16),
@@ -578,6 +632,32 @@ class _DssTabState extends State<DssTab> {
                 onPressed: _openEditor,
               ),
             ]),
+            if (_store.current.polygonHa > 0)
+              Container(
+                margin: const EdgeInsets.only(top: 8, bottom: 4),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF16A34A)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.check_circle_rounded, color: Color(0xFF16A34A), size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          context,
+                          '✅ Nakuha ang sukat sa iginuhit na pwesto: ${_store.current.polygonHa.toStringAsFixed(2)} ha. Maaari nang pindutin ang "Susunod"!',
+                          '✅ Obtained area from drawn plot: ${_store.current.polygonHa.toStringAsFixed(2)} ha. You can now tap "Next"!',
+                        ),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (tooBig)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
@@ -958,6 +1038,162 @@ class _DssTabState extends State<DssTab> {
       Expanded(child: list),
       if (plan != null) _saveBar(context, plan),
     ]);
+  }
+
+  Widget _technicianPlotAdvisoryCard(BuildContext context) {
+    final accountService = Provider.of<AccountService>(context);
+    final username = widget.p.currentUsername ?? '';
+    final key = username.trim().toLowerCase();
+    final dynamic s = accountService;
+    final farmer = (s.farmers as List<Farmer>).firstWhere(
+      (f) => f.username.trim().toLowerCase() == key || f.profileName.trim().toLowerCase() == key || f.contactNumber == username,
+      orElse: () => Farmer(id: '', username: username, password: '', profileName: username, barangay: ''),
+    );
+    final dynamic farm = (s.farms as List<dynamic>).cast<dynamic>().firstWhere(
+      (f) => f != null && (f.farmerId == farmer.id || (f.farmerName != null && f.farmerName.trim().isNotEmpty && f.farmerName.trim().toLowerCase() == farmer.profileName.trim().toLowerCase())),
+      orElse: () => null,
+    );
+
+    if (farm == null) return const SizedBox.shrink();
+
+    final soil = (farm.soilType as String?) ?? '';
+    final crops = (farm.recommendedCrops as String?) ?? '';
+    final season = (farm.seasonSuitability as String?) ?? '';
+    final ph = (farm.soilPh as String?) ?? '';
+    final fert = (farm.fertilizerAdvice as String?) ?? '';
+    final water = (farm.irrigationAdvice as String?) ?? '';
+    final pest = (farm.pestAdvice as String?) ?? '';
+    final notes = (farm.technicianNotes as String?) ?? '';
+
+    if (soil.isEmpty && crops.isEmpty && fert.isEmpty && water.isEmpty && pest.isEmpty && notes.isEmpty && season.isEmpty && ph.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return GlassCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(color: AppColors.leaf.withValues(alpha: 0.15), shape: BoxShape.circle),
+                child: const Icon(Icons.verified_user_rounded, color: AppColors.leaf, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(context, 'Preskripsyon ng MAO Technician sa Inyong Lupa', 'MAO Technician Land Prescription'),
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5),
+                    ),
+                    Text(
+                      'Brgy. ${farm.barangay} • Boundary Mapped (${farm.landAreaHectares} ha)',
+                      style: const TextStyle(fontSize: 11, color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+          if (soil.isNotEmpty) ...[
+            Row(
+              children: [
+                const Icon(Icons.terrain_rounded, size: 16, color: Colors.amber),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Uri ng Lupa", "Soil Type")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Text(soil, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (crops.isNotEmpty) ...[
+            Row(
+              children: [
+                const Icon(Icons.grass_rounded, size: 16, color: Colors.green),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Ano ang Puwedeng Itanim Dito", "What Can Be Planted")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(crops, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.leaf))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (season.isNotEmpty) ...[
+            Row(
+              children: [
+                const Icon(Icons.water_rounded, size: 16, color: Color(0xFF0284C7)),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Tubig / Season", "Water & Season")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(season, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (ph.isNotEmpty) ...[
+            Row(
+              children: [
+                const Icon(Icons.science_outlined, size: 16, color: Colors.deepPurple),
+                const SizedBox(width: 6),
+                Text('${tr(context, "pH at Katabaan ng Lupa", "Soil pH & Fertility")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(ph, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (fert.isNotEmpty) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.science_rounded, size: 16, color: Colors.blue),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Payo sa Abono", "Fertilizer Regimen")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(fert, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (water.isNotEmpty) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.water_drop_rounded, size: 16, color: Colors.lightBlue),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Patubig", "Irrigation")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(water, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (pest.isNotEmpty) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.bug_report_rounded, size: 16, color: Colors.redAccent),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Pest Advisory", "Pest Advisory")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(pest, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (notes.isNotEmpty) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)),
+              child: Text(
+                '📝 Bilin ng Techniyan: $notes',
+                style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   // ----- Siksik na listahan ng mga tanim -----

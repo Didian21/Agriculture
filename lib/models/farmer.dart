@@ -1,6 +1,5 @@
 import 'package:latlong2/latlong.dart';
 
-import 'farm_record.dart';
 export 'farm_record.dart';
 
 class TechnicianFieldLogRecord {
@@ -102,6 +101,13 @@ class FarmRecord {
   String? landownerName;
   List<LatLng> boundaryPoints;
   String soilType;
+  String fertilizerAdvice;
+  String irrigationAdvice;
+  String pestAdvice;
+  String technicianNotes;
+  String recommendedCrops;
+  String seasonSuitability;
+  String soilPh;
 
   FarmRecord({
     required this.id,
@@ -118,6 +124,45 @@ class FarmRecord {
     this.landownerName,
     this.boundaryPoints = const [],
     this.soilType = '',
+    this.fertilizerAdvice = '',
+    this.irrigationAdvice = '',
+    this.pestAdvice = '',
+    this.technicianNotes = '',
+    this.recommendedCrops = '',
+    this.seasonSuitability = '',
+    this.soilPh = '',
+  });
+}
+
+class TechnicianCropRecommendation {
+  final String id;
+  String technicianName;
+  String zoneName;
+  String barangay;
+  List<String> suggestedCrops;
+  String soilType;
+  String targetPh;
+  String recommendedFertilizer;
+  String irrigationAdvice;
+  String pestWarnings;
+  String seasonalNotes;
+  List<LatLng> boundaryPoints;
+  DateTime createdAt;
+
+  TechnicianCropRecommendation({
+    required this.id,
+    required this.technicianName,
+    required this.zoneName,
+    required this.barangay,
+    required this.suggestedCrops,
+    required this.soilType,
+    required this.targetPh,
+    required this.recommendedFertilizer,
+    required this.irrigationAdvice,
+    required this.pestWarnings,
+    required this.seasonalNotes,
+    required this.boundaryPoints,
+    required this.createdAt,
   });
 }
 

@@ -77,6 +77,34 @@ class TechnicianExcelSheet {
   });
 }
 
+class DssZoneRecord {
+  final String id;
+  String name;
+  String barangay;
+  String soilType;
+  String recommendedCrops;
+  String irrigationAdvice;
+  String pestAdvice;
+  String notes;
+  List<LatLng> boundaryPoints;
+  double landAreaHectares;
+  DateTime createdAt;
+
+  DssZoneRecord({
+    required this.id,
+    required this.name,
+    required this.barangay,
+    required this.soilType,
+    required this.recommendedCrops,
+    required this.irrigationAdvice,
+    required this.pestAdvice,
+    required this.notes,
+    required this.boundaryPoints,
+    required this.landAreaHectares,
+    required this.createdAt,
+  });
+}
+
 class TechnicianScreen extends StatefulWidget {
   const TechnicianScreen({super.key});
 
@@ -92,6 +120,8 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
   // Interactive Map State
   bool _showRegisteredPins = true;
   bool _showMapSidePanel = true;
+  bool _showLandmarks = true;
+  String _mapOverlayFilter = 'All'; // 'All', 'Farmers Land', 'Technician DSS Zones'
   LatLng _mapCenter = const LatLng(14.2790, 121.4550);
   double _mapZoom = 13.5;
   final MapController _techMapController = MapController();
@@ -103,6 +133,45 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
   // Selected Crop for DSS Advisory
   String _dssSelectedCrop = 'Rice';
   String _dssSelectedStage = 'Vegetative Stage';
+
+  // DSS MAPPED BOUNDARY ZONES & SPECIAL LOCATIONS
+  final List<DssZoneRecord> _dssZones = [
+    DssZoneRecord(
+      id: 'DSS_ZONE_001',
+      name: 'Sitio Tubigan Lowland Sector A',
+      barangay: 'Biñan',
+      soilType: 'Clay Loam',
+      recommendedCrops: 'Rice / Palay (Inbred & Hybrid)',
+      irrigationAdvice: 'Irrigated Lowland (NIA Canal Water Year-Round)',
+      pestAdvice: 'Stem Borer & Planthopper Watch - Apply Neem Spray',
+      notes: 'Optimal for two-cropping palay season. Maintain 3-5 cm water level.',
+      boundaryPoints: const [
+        LatLng(14.2790, 121.4550),
+        LatLng(14.2810, 121.4580),
+        LatLng(14.2780, 121.4600),
+        LatLng(14.2760, 121.4570),
+      ],
+      landAreaHectares: 12.5,
+      createdAt: DateTime.now().subtract(const Duration(days: 2)),
+    ),
+    DssZoneRecord(
+      id: 'DSS_ZONE_002',
+      name: 'Anibong High-Value Vegetable Slope Zone',
+      barangay: 'Anibong',
+      soilType: 'Sandy Loam',
+      recommendedCrops: 'Solanaceous Crops (Talong, Kamatis, Sili)',
+      irrigationAdvice: 'Drip Irrigation & Well-Drained Soil',
+      pestAdvice: 'Fruit & Shoot Borer Traps + Botanical Spray',
+      notes: 'Well-drained slope ideal for high-value solanaceous vegetables.',
+      boundaryPoints: const [
+        LatLng(14.2690, 121.4650),
+        LatLng(14.2710, 121.4680),
+        LatLng(14.2680, 121.4700),
+      ],
+      landAreaHectares: 8.2,
+      createdAt: DateTime.now().subtract(const Duration(days: 5)),
+    ),
+  ];
 
   // SPREADSHEET EXCEL DATA ENTRY STATE
   String _selectedSpreadsheetCategory = 'Field Inspection Logs';
@@ -185,14 +254,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
   }
 
   List<TechnicianVisit> _getEffectiveVisits(AccountService service) {
-<<<<<<< HEAD
-    final list = <TechnicianVisit>[];
-
-    // 1. Add manual visits that are still pending
-    for (final v in _manualVisits) {
-      if (v.status != 'Completed') {
-        list.add(v);
-=======
     final list = <TechnicianVisit>[...service.technicianVisits, ..._manualVisits];
     for (int i = 0; i < service.farmers.length; i++) {
       final farmer = service.farmers[i];
@@ -227,7 +288,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
             findings: farm.boundaryPoints.isEmpty ? '' : 'Boundary mapped & soil assessed.',
           ),
         );
->>>>>>> origin/nhiel4
       }
     }
 
@@ -325,7 +385,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
     return LatLng(sumLat / points.length, sumLng / points.length);
   }
 
-<<<<<<< HEAD
   bool isPointInPolygon(LatLng point, List<LatLng> polygon) {
     if (polygon.length < 3) return false;
     bool inside = false;
@@ -435,9 +494,9 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
     LatLng point,
     MapController mapController,
     StateSetter setMapState,
-    List<LatLng> boundaryPoints,
-    Function(bool) setDraggingState,
-  ) {
+    List<LatLng> boundaryPoints, [
+    Function(bool)? setDraggingState,
+  ]) {
     return Marker(
       key: ValueKey('drag_handle_$i'),
       point: point,
@@ -445,9 +504,9 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
       height: 52,
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) => setDraggingState(true),
-        onPointerUp: (_) => setDraggingState(false),
-        onPointerCancel: (_) => setDraggingState(false),
+        onPointerDown: (_) => setDraggingState?.call(true),
+        onPointerUp: (_) => setDraggingState?.call(false),
+        onPointerCancel: (_) => setDraggingState?.call(false),
         onPointerMove: (event) {
           try {
             final camera = mapController.camera;
@@ -492,24 +551,315 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                 ),
               ),
             ),
-=======
+          ),
+        ),
+      ),
+    );
+  }
+
   Marker _buildBlueFarmMarker(FarmRecord farm, VoidCallback onTap) {
     return Marker(
       point: LatLng(farm.latitude, farm.longitude),
-      width: 36,
-      height: 36,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF0056B3),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
->>>>>>> origin/nhiel4
+      width: 44,
+      height: 44,
+      child: Tooltip(
+        message: '🧑‍🌾 ${farm.farmerName}\n🌾 ${farm.cropType} (${farm.landAreaHectares} ha)\n📍 Brgy. ${farm.barangay}',
+        preferBelow: false,
+        decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0056B3),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+              boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
+            ),
+            child: const Icon(Icons.agriculture_rounded, color: Colors.white, size: 22),
           ),
-          child: const Icon(Icons.agriculture_rounded, color: Colors.white, size: 20),
         ),
+      ),
+    );
+  }
+
+  void _showFarmerPinDetailDialog(BuildContext context, AccountService service, FarmRecord farm, bool isTagalog) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(color: Color(0xFFDBEAFE), shape: BoxShape.circle),
+              child: const Icon(Icons.agriculture_rounded, color: Color(0xFF0056B3), size: 24),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(farm.farmerName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text('Brgy. ${farm.barangay} • Mapped Farm Lot', style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('🌾 ${isTagalog ? "Pananim" : "Crop"}: ${farm.cropType}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0056B3))),
+                    const SizedBox(height: 4),
+                    Text('📐 ${isTagalog ? "Sukat" : "Area"}: ${farm.landAreaHectares.toStringAsFixed(2)} ha (${farm.tenureStatus})', style: const TextStyle(fontSize: 12)),
+                    Text('🌱 ${isTagalog ? "Uri ng Lupa" : "Soil Type"}: ${farm.soilType.isNotEmpty ? farm.soilType : "Clay Loam"}', style: const TextStyle(fontSize: 12)),
+                    if (farm.locationName.isNotEmpty)
+                      Text('📍 ${isTagalog ? "Lokasyon" : "Location"}: ${farm.locationName}', style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isTagalog ? 'Isara' : 'Close'),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0056B3), foregroundColor: Colors.white),
+            icon: const Icon(Icons.polyline_rounded, size: 16),
+            label: Text(isTagalog ? '✏️ Edit Boundary & Soil' : '✏️ Edit Boundary & Soil'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showEditFarmBoundaryDialog(context, service, farm, isTagalog);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Marker _buildDssZoneMarker(DssZoneRecord zone, VoidCallback onTap) {
+    final centroid = zone.boundaryPoints.isNotEmpty
+        ? calculatePolygonCentroid(zone.boundaryPoints)
+        : (BarangayResolver.barangayCenters[zone.barangay] ?? const LatLng(14.2790, 121.4550));
+
+    return Marker(
+      point: centroid,
+      width: 150,
+      height: 44,
+      child: Tooltip(
+        message: '🗺️ DSS Zone: ${zone.name}\n🌱 Soil: ${zone.soilType}\n🌾 Crops: ${zone.recommendedCrops}',
+        preferBelow: false,
+        decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16A34A),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white, width: 2.2),
+              boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.location_on_rounded, color: Colors.white, size: 16),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    zone.name,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showDssZoneDetailDialog(BuildContext context, AccountService service, DssZoneRecord zone, bool isTagalog) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+              child: const Icon(Icons.map_rounded, color: Color(0xFF16A34A), size: 24),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(zone.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text('Brgy. ${zone.barangay} • Mapped Area (${zone.landAreaHectares.toStringAsFixed(2)} ha)', style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.terrain_rounded, size: 18, color: Color(0xFFD97706)),
+                          const SizedBox(width: 6),
+                          Text('${isTagalog ? "Uri ng Lupa" : "Soil Type"}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E3A8A))),
+                          Text(zone.soilType, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFFB45309))),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.grass_rounded, size: 18, color: Color(0xFF16A34A)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: RichText(
+                              text: TextSpan(
+                                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+                                children: [
+                                  TextSpan(text: '${isTagalog ? "Puwedeng Itanim" : "Suitable Crops"}: ', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                                  TextSpan(text: zone.recommendedCrops, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.water_drop_rounded, size: 18, color: Color(0xFF0284C7)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: RichText(
+                              text: TextSpan(
+                                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+                                children: [
+                                  TextSpan(text: '${isTagalog ? "Patubig" : "Irrigation"}: ', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0284C7))),
+                                  TextSpan(text: zone.irrigationAdvice),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.bug_report_rounded, size: 18, color: Colors.redAccent),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: RichText(
+                              text: TextSpan(
+                                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+                                children: [
+                                  TextSpan(text: '${isTagalog ? "Pest Alert" : "Pest Advisory"}: ', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
+                                  TextSpan(text: zone.pestAdvice),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (zone.notes.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+                          child: Text(
+                            '📝 Bilin ng Techniyan: ${zone.notes}',
+                            style: const TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: Color(0xFF92400E)),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isTagalog ? 'Isara' : 'Close'),
+          ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF0056B3), side: const BorderSide(color: Color(0xFF0056B3))),
+            icon: const Icon(Icons.send_rounded, size: 16),
+            label: Text(isTagalog ? '📢 Broadcast Advisory' : '📢 Broadcast Advisory', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+            onPressed: () {
+              service.addPost(
+                '📢 MAO Suitability Zone: ${zone.name} (Brgy. ${zone.barangay})',
+                '📍 Mapped Area: ${zone.landAreaHectares.toStringAsFixed(2)} ha\n🌱 Soil Type: ${zone.soilType}\n🌾 Suggested Crops: ${zone.recommendedCrops}\n💧 Water & Irrigation: ${zone.irrigationAdvice}\n🐛 Pest Control: ${zone.pestAdvice}\n📝 Field Notes: ${zone.notes}',
+                category: 'General Advisory',
+              );
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    isTagalog ? 'Naipost na ang Payo sa Tanim para sa lahat ng magsasaka!' : 'Technical advisory broadcasted to all farmers!',
+                  ),
+                  backgroundColor: const Color(0xFF0056B3),
+                ),
+              );
+            },
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0056B3), foregroundColor: Colors.white),
+            icon: const Icon(Icons.edit_location_alt_rounded, size: 16),
+            label: Text(isTagalog ? '✏️ Edit Zone & Rules' : '✏️ Edit Zone & Rules'),
+            onPressed: () {
+              Navigator.pop(ctx);
+              _showCreateDssZoneDialog(context, isTagalog, service, zone);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -517,317 +867,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
   Widget _buildCropTagsWidget(String cropTypeStr) {
     if (cropTypeStr.trim().isEmpty) return const SizedBox.shrink();
 
-<<<<<<< HEAD
-  void _showEditFarmBoundaryDialog(BuildContext context, AccountService service, FarmRecord farm, bool isTagalog) {
-    FarmRecord currentFarm = farm;
-    final List<LatLng> boundaryPoints = List.from(currentFarm.boundaryPoints);
-    String selectedSoilType = currentFarm.soilType.isNotEmpty ? currentFarm.soilType : 'Clay Loam';
-    bool dialogGpsEnabled = _isGpsEnabled;
-    bool isDraggingMarker = false;
-
-    final soilTypes = ['Clay Loam', 'Sandy Loam', 'Clay', 'Loam', 'Silty Clay Loam'];
-    final farmerFarms = service.farms.where((f) => f.farmerId == farm.farmerId || f.farmerName.toLowerCase() == farm.farmerName.toLowerCase()).toList();
-
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final mapController = MapController();
-          final sqM = calculatePolygonAreaSqM(boundaryPoints);
-          final ha = calculatePolygonAreaHectares(boundaryPoints);
-          final nf = NumberFormat('#,###');
-          final overlappingFarm = findOverlappingFarm(
-            boundaryPoints,
-            service.farms,
-            excludeFarmId: currentFarm.id,
-            excludeFarmerId: currentFarm.farmerId,
-            excludeFarmerName: currentFarm.farmerName,
-          );
-
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            contentPadding: EdgeInsets.zero,
-            backgroundColor: const Color(0xFFF8FAFC),
-            title: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0056B3),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.polyline_rounded, color: Colors.white, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isTagalog ? 'I-plot ang Boundary & Uri ng Lupa - ${currentFarm.farmerName}' : 'Plot Farm Boundary & Soil Type - ${currentFarm.farmerName}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
-            content: SizedBox(
-              width: 650,
-              height: 570,
-              child: Column(
-                children: [
-                  if (farmerFarms.length >= 2)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      color: const Color(0xFFEFF6FF),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.holiday_village_rounded, color: Color(0xFF0056B3), size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            isTagalog ? 'Pumili ng Lupa ni ${currentFarm.farmerName}:' : 'Select Farm Lot:',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0056B3)),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: currentFarm.id,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                                filled: true,
-                                fillColor: Colors.white,
-                              ),
-                              items: farmerFarms.map((f) => DropdownMenuItem(
-                                value: f.id,
-                                child: Text('${f.cropType} (${f.landAreaHectares} ha) - ${f.locationName}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                              )).toList(),
-                              onChanged: (selectedId) {
-                                if (selectedId != null && selectedId != currentFarm.id) {
-                                  final newSelectedFarm = farmerFarms.firstWhere((f) => f.id == selectedId);
-                                  setDialogState(() {
-                                    currentFarm = newSelectedFarm;
-                                    boundaryPoints.clear();
-                                    boundaryPoints.addAll(newSelectedFarm.boundaryPoints);
-                                    selectedSoilType = newSelectedFarm.soilType.isNotEmpty ? newSelectedFarm.soilType : 'Clay Loam';
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    color: const Color(0xFFF1F5F9),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.touch_app_rounded, color: Color(0xFF0284C7), size: 18),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            boundaryPoints.length < 3
-                                ? (isTagalog ? 'I-tap ang mapa para iguhit ang boundary (3+ puntos). I-drag ang mga puntos para mag-adjust.' : 'Tap map to draw boundary (3+ points). Drag points to adjust.')
-                                : (isTagalog ? '🌾 Sukat: ${ha.toStringAsFixed(2)} ha (${nf.format(sqM.round())} m²) • ✋ I-drag ang mga puntos (1, 2, 3...) para baguhin ang boundary!' : '🌾 Area: ${ha.toStringAsFixed(2)} ha (${nf.format(sqM.round())} m²) • ✋ Drag handles (1, 2, 3...) to adjust boundary!'),
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: boundaryPoints.length >= 3 ? const Color(0xFF16A34A) : const Color(0xFF0284C7)),
-                          ),
-                        ),
-                        if (boundaryPoints.isNotEmpty) ...[
-                          IconButton(
-                            tooltip: isTagalog ? 'I-undo ang Huling Punto' : 'Undo Last Point',
-                            icon: const Icon(Icons.undo_rounded, color: Color(0xFF0056B3)),
-                            onPressed: () {
-                              setDialogState(() {
-                                if (boundaryPoints.isNotEmpty) {
-                                  boundaryPoints.removeLast();
-                                }
-                              });
-                            },
-                          ),
-                          TextButton.icon(
-                            style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-                            onPressed: () => setDialogState(() => boundaryPoints.clear()),
-                            icon: const Icon(Icons.clear_all_rounded, size: 16),
-                            label: Text(isTagalog ? 'Linisin' : 'Clear'),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: soilTypes.contains(selectedSoilType) ? selectedSoilType : 'Clay Loam',
-                            decoration: InputDecoration(
-                              labelText: isTagalog ? 'Uri ng Lupa (Soil Type)' : 'Soil Type Classification',
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                              isDense: true,
-                              filled: true,
-                              fillColor: Colors.white,
-                            ),
-                            items: soilTypes.map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-                            onChanged: (val) => setDialogState(() => selectedSoilType = val ?? 'Clay Loam'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: dialogGpsEnabled ? const Color(0xFF16A34A) : const Color(0xFF0056B3),
-                            side: BorderSide(color: dialogGpsEnabled ? const Color(0xFF16A34A) : const Color(0xFF0056B3)),
-                          ),
-                          onPressed: () async {
-                            try {
-                              Position pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-                              setDialogState(() {
-                                dialogGpsEnabled = true;
-                                _technicianGpsLocation = LatLng(pos.latitude, pos.longitude);
-                                _addOrInsertPoint(_technicianGpsLocation, boundaryPoints);
-                              });
-                            } catch (_) {
-                              setDialogState(() {
-                                dialogGpsEnabled = true;
-                                _addOrInsertPoint(_mapCenter, boundaryPoints);
-                              });
-                            }
-                          },
-                          icon: const Icon(Icons.my_location_rounded, size: 16),
-                          label: Text(isTagalog ? 'Gamitin ang GPS' : 'Use GPS Pin'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (overlappingFarm != null)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      color: const Color(0xFFFEF2F2),
-                      child: Text(
-                        '⚠️ OVERLAP: Naka-overlap sa sakahan ni ${overlappingFarm.farmerName}!',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF991B1B)),
-                      ),
-                    ),
-                  Expanded(
-                    child: PagsanjanMapWidget(
-                      initialCenter: farm.latitude != 0 ? LatLng(farm.latitude, farm.longitude) : const LatLng(14.2790, 121.4550),
-                      initialZoom: 16.5,
-                      mapController: mapController,
-                      isDraggingMarker: isDraggingMarker,
-                      extraPolygons: [
-                        ...service.farms.where((f) => f.id != farm.id && f.boundaryPoints.length >= 3).map((f) {
-                          final isSameOwner = f.farmerId == farm.farmerId || f.farmerName.toLowerCase() == farm.farmerName.toLowerCase();
-                          return Polygon(
-                            points: f.boundaryPoints,
-                            color: isSameOwner
-                                ? const Color(0xFF16A34A).withValues(alpha: 0.25)
-                                : Colors.red.withValues(alpha: 0.15),
-                            borderColor: isSameOwner ? const Color(0xFF16A34A) : Colors.redAccent,
-                            borderStrokeWidth: 2.5,
-                          );
-                        }),
-                        if (boundaryPoints.length >= 3)
-                          Polygon(
-                            points: boundaryPoints,
-                            color: overlappingFarm != null ? Colors.red.withValues(alpha: 0.4) : const Color(0xFF0284C7).withValues(alpha: 0.35),
-                            borderColor: overlappingFarm != null ? Colors.red : const Color(0xFF0056B3),
-                            borderStrokeWidth: 3.0,
-                          ),
-                      ],
-                      extraPolylines: boundaryPoints.length >= 2
-                          ? [
-                              Polyline(
-                                points: boundaryPoints.length >= 3 ? [...boundaryPoints, boundaryPoints.first] : boundaryPoints,
-                                color: overlappingFarm != null ? Colors.red : const Color(0xFF0056B3),
-                                strokeWidth: 3.5,
-                              )
-                            ]
-                          : [],
-                      markers: [
-                        if (dialogGpsEnabled) _buildTechnicianGpsMarker(),
-                        for (int i = 0; i < boundaryPoints.length; i++)
-                          _buildDraggableHandle(i, boundaryPoints[i], mapController, setDialogState, boundaryPoints, (dragging) => isDraggingMarker = dragging),
-                      ],
-                      onTap: (point) {
-                        if (isDraggingMarker) return;
-                        try {
-                          final camera = mapController.camera;
-                          final tapScreen = camera.latLngToScreenPoint(point);
-                          for (final p in boundaryPoints) {
-                            final pScreen = camera.latLngToScreenPoint(p);
-                            final dx = tapScreen.x - pScreen.x;
-                            final dy = tapScreen.y - pScreen.y;
-                            if (dx * dx + dy * dy < 30 * 30) {
-                              return; // Tapped near an existing handle - do not add point!
-                            }
-                          }
-                        } catch (_) {}
-
-                        setDialogState(() {
-                          _addOrInsertPoint(point, boundaryPoints);
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(isTagalog ? 'Kanselahin' : 'Cancel', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: (overlappingFarm != null || boundaryPoints.length < 3) ? Colors.grey : const Color(0xFF0056B3),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                ),
-                icon: const Icon(Icons.check_circle_rounded, size: 18),
-                label: Text(isTagalog ? 'I-save ang Lupa at Uri ng Lupa' : 'Save Farm & Soil Type', style: const TextStyle(fontWeight: FontWeight.bold)),
-                onPressed: (overlappingFarm != null || boundaryPoints.length < 3)
-                    ? null
-                    : () async {
-                        await BarangayResolver.ensureLoaded();
-                        final centroid = calculatePolygonCentroid(boundaryPoints);
-                        final computedHa = calculatePolygonAreaHectares(boundaryPoints);
-                        final rawBrgy = BarangayResolver.resolveBarangay(centroid);
-                        final detectedBrgy = AccountService.normalizeBarangay(rawBrgy);
-
-                        await service.updateFarmRecord(
-                          currentFarm.id,
-                          locationName: currentFarm.locationName.isEmpty ? 'Farm Lot, Brgy. $detectedBrgy, Pagsanjan' : currentFarm.locationName,
-                          landAreaHectares: computedHa > 0 ? double.parse(computedHa.toStringAsFixed(2)) : currentFarm.landAreaHectares,
-                          tenureStatus: currentFarm.tenureStatus,
-                          cropType: currentFarm.cropType,
-                          barangay: detectedBrgy,
-                          latitude: centroid.latitude,
-                          longitude: centroid.longitude,
-                          boundaryPoints: boundaryPoints,
-                          soilType: selectedSoilType,
-                        );
-
-                        if (context.mounted) {
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                isTagalog
-                                    ? 'Matagumpay na na-update ang sakahan at uri ng lupa ($selectedSoilType) ni ${currentFarm.farmerName}!'
-                                    : 'Successfully updated farm and soil type ($selectedSoilType) for ${currentFarm.farmerName}!',
-                              ),
-                              backgroundColor: const Color(0xFF0056B3),
-                            ),
-                          );
-                        }
-                      },
-=======
     final rawCrops = cropTypeStr.split(',');
     final tags = <Widget>[];
 
@@ -874,7 +913,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
               Text(
                 crop,
                 style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: fg),
->>>>>>> origin/nhiel4
               ),
             ],
           ),
@@ -1390,7 +1428,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
           ),
           const SizedBox(height: 16),
 
-<<<<<<< HEAD
           // FILTERS
           Row(
             children: [
@@ -1432,10 +1469,7 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
           ),
           const SizedBox(height: 16),
 
-          // FIELD VISITS TABLE FROM SUPABASE & SYSTEM
-=======
           // VISITS LIST
->>>>>>> origin/nhiel4
           if (filteredVisits.isEmpty)
             Center(
               child: Padding(
@@ -1447,113 +1481,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
               ),
             )
           else
-<<<<<<< HEAD
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cardBorder),
-                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF)),
-                    dataRowMaxHeight: 68,
-                    columnSpacing: 16,
-                    columns: [
-                      DataColumn(label: Text(isTagalog ? 'Magsasaka' : 'Farmer Name', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Barangay' : 'Barangay', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Tanim' : 'Crop Type', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Petsa ng Pagbisita' : 'Scheduled Date', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Layunin' : 'Purpose', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Status' : 'Status', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Mga Aksyon' : 'Actions', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                    ],
-                    rows: filteredVisits.map((visit) {
-                      final isCompleted = visit.status == 'Completed';
-                      final farmerFarm = service.farms.firstWhere(
-                        (f) => f.farmerId == visit.farmerId || f.farmerName.toLowerCase() == visit.farmerName.toLowerCase(),
-                        orElse: () => FarmRecord(
-                          id: 'AUTO_${visit.farmerId}',
-                          farmerId: visit.farmerId,
-                          farmerName: visit.farmerName,
-                          locationName: 'Sitio ${visit.barangay}',
-                          latitude: 14.2790,
-                          longitude: 121.4550,
-                          landAreaHectares: 2.0,
-                          tenureStatus: 'Owner',
-                          cropType: visit.cropType,
-                          barangay: visit.barangay,
-                          soilType: 'Clay Loam',
-                        ),
-                      );
-                      final isUnmapped = farmerFarm.boundaryPoints.isEmpty;
-
-                      return DataRow(
-                        color: isCompleted
-                            ? null
-                            : WidgetStateProperty.all(isDark ? const Color(0xFF0F172A) : const Color(0xFFF0F9FF)),
-                        cells: [
-                          DataCell(
-                            InkWell(
-                              onTap: () => _showVisitDetailsDialog(context, visit, service, isTagalog),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircleAvatar(
-                                    radius: 15,
-                                    backgroundColor: (isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7)).withValues(alpha: 0.15),
-                                    foregroundColor: isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                                    child: Icon(isCompleted ? Icons.check_circle_rounded : Icons.event_available_rounded, size: 16),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(visit.farmerName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
-                                ],
-                              ),
-                            ),
-                          ),
-                          DataCell(Text('Brgy. ${visit.barangay}', style: TextStyle(fontSize: 12, color: textColor))),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF16A34A).withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(visit.cropType, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
-                            ),
-                          ),
-                          DataCell(
-                            Text(
-                              DateFormat('MMM dd, yyyy · hh:mm a').format(visit.scheduledDate),
-                              style: TextStyle(fontSize: 11.5, color: subtextColor),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: const Color(0xFFFDE68A)),
-                              ),
-                              child: Text(
-                                visit.purpose,
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: (isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7)).withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(8),
-=======
             ListView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
@@ -1596,7 +1523,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                               decoration: BoxDecoration(
                                 color: (isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7)).withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(12),
->>>>>>> origin/nhiel4
                               ),
                               child: Text(
                                 visit.status,
@@ -1607,43 +1533,6 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                                 ),
                               ),
                             ),
-<<<<<<< HEAD
-                          ),
-                          DataCell(
-                            isUnmapped
-                                ? ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFD97706),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    ),
-                                    icon: const Icon(Icons.polyline_rounded, size: 16),
-                                    label: Text(
-                                      isTagalog ? '✏️ I-plot ang Mapa' : '✏️ Plot Map',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                                    ),
-                                    onPressed: () => _showEditFarmBoundaryDialog(context, service, farmerFarm, isTagalog),
-                                  )
-                                : ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF0056B3),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                                    ),
-                                    icon: const Icon(Icons.map_rounded, size: 16),
-                                    label: Text(
-                                      isTagalog ? '📍 Tingnan sa Mapa' : '📍 View Map',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                                    ),
-                                    onPressed: () => _showVisitMapDetailModal(context, service, visit, isTagalog),
-                                  ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-=======
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -1734,10 +1623,9 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                         ),
                       ],
                     ),
->>>>>>> origin/nhiel4
                   ),
-                ),
-              ),
+                );
+              },
             ),
         ],
       ),
@@ -2063,7 +1951,9 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
 
           displayedFarms.add(realFarmPlot);
 
-          if (_showRegisteredPins) {
+          final showFarmerPins = _showRegisteredPins && (_mapOverlayFilter == 'All' || _mapOverlayFilter == 'Farmers Land');
+
+          if (showFarmerPins) {
             mapMarkers.add(_buildBlueFarmMarker(realFarmPlot, () {
               LatLng center = LatLng(realFarmPlot.latitude, realFarmPlot.longitude);
               if (realFarmPlot.boundaryPoints.length >= 3) {
@@ -2073,100 +1963,102 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                 _mapCenter = center;
                 _mapZoom = 17.5;
               });
+              _showFarmerPinDetailDialog(context, service, realFarmPlot, isTagalog);
             }));
           }
         }
       }
     }
 
-    if (_showLandmarks) {
-      final landmarks = [
-        {'name': 'Pagsanjan Municipal Hall (MAO)', 'lat': 14.2758, 'lng': 121.4542, 'icon': Icons.account_balance_rounded, 'color': const Color(0xFFD97706)},
-        {'name': 'Pagsanjan Public Market', 'lat': 14.2735, 'lng': 121.4558, 'icon': Icons.storefront_rounded, 'color': const Color(0xFFEA580C)},
-        {'name': 'Pagsanjan Church (Our Lady of Guadalupe)', 'lat': 14.2782, 'lng': 121.4538, 'icon': Icons.church_rounded, 'color': const Color(0xFF7C3AED)},
-        {'name': 'Pagsanjan Tourist Port (Falls Boat Station)', 'lat': 14.2835, 'lng': 121.4480, 'icon': Icons.water_rounded, 'color': const Color(0xFF0284C7)},
-        for (final entry in BarangayResolver.barangayCenters.entries)
-          {'name': 'Brgy. Hall - ${entry.key}', 'lat': entry.value.latitude + 0.0006, 'lng': entry.value.longitude + 0.0006, 'icon': Icons.location_city_rounded, 'color': const Color(0xFFDC2626)}
-      ];
+    final farmBoundaryPolygons = <Polygon>[];
 
-      for (final lm in landmarks) {
-        final lmName = lm['name'] as String;
-        final lmLat = lm['lat'] as double;
-        final lmLng = lm['lng'] as double;
-        final lmIcon = lm['icon'] as IconData;
-        final lmColor = lm['color'] as Color;
+    // 1. FARMERS REGISTERED LAND POLYGONS
+    if (_mapOverlayFilter == 'All' || _mapOverlayFilter == 'Farmers Land') {
+      for (final farm in activeFarms) {
+        if (farm.tenureStatus.toLowerCase().contains('hired')) continue;
 
-        mapMarkers.add(
-          Marker(
-            point: LatLng(lmLat, lmLng),
-            width: 36,
-            height: 36,
-            child: Tooltip(
-              message: '🏛️ Landmark: $lmName',
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _mapCenter = LatLng(lmLat, lmLng);
-                    _mapZoom = 17.5;
-                  });
-                },
-                child: Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: lmColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 2))],
-                  ),
-                  child: Icon(lmIcon, color: Colors.white, size: 15),
-                ),
-              ),
+        List<LatLng> polyPoints = List.from(farm.boundaryPoints);
+        if (polyPoints.length < 3 && farm.latitude != 0 && farm.longitude != 0) {
+          final sideM = math.sqrt(farm.landAreaHectares * 10000);
+          final latOffset = (sideM / 2) / 111320.0;
+          final lonOffset = (sideM / 2) / (111320.0 * math.cos(farm.latitude * math.pi / 180.0));
+
+          polyPoints = [
+            LatLng(farm.latitude - latOffset, farm.longitude - lonOffset),
+            LatLng(farm.latitude - latOffset, farm.longitude + lonOffset),
+            LatLng(farm.latitude + latOffset, farm.longitude + lonOffset),
+            LatLng(farm.latitude + latOffset, farm.longitude - lonOffset),
+          ];
+        }
+
+        if (polyPoints.length >= 3) {
+          final cropLower = farm.cropType.toLowerCase();
+          Color polyColor;
+
+          if (cropLower.contains('rice') || cropLower.contains('palay')) {
+            polyColor = const Color(0xFF15803D).withValues(alpha: 0.45);
+          } else if (cropLower.contains('gulay') || cropLower.contains('veg')) {
+            polyColor = const Color(0xFF0284C7).withValues(alpha: 0.45);
+          } else if (cropLower.contains('prutas') || cropLower.contains('fruit')) {
+            polyColor = const Color(0xFFD97706).withValues(alpha: 0.45);
+          } else {
+            polyColor = const Color(0xFF0056B3).withValues(alpha: 0.45);
+          }
+
+          farmBoundaryPolygons.add(
+            Polygon(
+              points: polyPoints,
+              color: polyColor,
+              borderColor: const Color(0xFFFACC15),
+              borderStrokeWidth: 4.0,
             ),
-          ),
-        );
+          );
+        }
       }
     }
 
-    final farmBoundaryPolygons = <Polygon>[];
-    for (final farm in activeFarms) {
-      if (farm.tenureStatus.toLowerCase().contains('hired')) continue;
-
-      List<LatLng> polyPoints = List.from(farm.boundaryPoints);
-      if (polyPoints.length < 3 && farm.latitude != 0 && farm.longitude != 0) {
-        final sideM = math.sqrt(farm.landAreaHectares * 10000);
-        final latOffset = (sideM / 2) / 111320.0;
-        final lonOffset = (sideM / 2) / (111320.0 * math.cos(farm.latitude * math.pi / 180.0));
-
-        polyPoints = [
-          LatLng(farm.latitude - latOffset, farm.longitude - lonOffset),
-          LatLng(farm.latitude - latOffset, farm.longitude + lonOffset),
-          LatLng(farm.latitude + latOffset, farm.longitude + lonOffset),
-          LatLng(farm.latitude + latOffset, farm.longitude - lonOffset),
-        ];
-      }
-
-      if (polyPoints.length >= 3) {
-        final cropLower = farm.cropType.toLowerCase();
-        Color polyColor;
-
-        if (cropLower.contains('rice') || cropLower.contains('palay')) {
-          polyColor = const Color(0xFF15803D).withValues(alpha: 0.45);
-        } else if (cropLower.contains('gulay') || cropLower.contains('veg')) {
-          polyColor = const Color(0xFF0284C7).withValues(alpha: 0.45);
-        } else if (cropLower.contains('prutas') || cropLower.contains('fruit')) {
-          polyColor = const Color(0xFFD97706).withValues(alpha: 0.45);
-        } else {
-          polyColor = const Color(0xFF0056B3).withValues(alpha: 0.45);
-        }
-
-        farmBoundaryPolygons.add(
-          Polygon(
-            points: polyPoints,
-            color: polyColor,
-            borderColor: const Color(0xFFFACC15),
-            borderStrokeWidth: 4.0,
+    // 2. TECHNICIAN DSS SUITABILITY ZONES
+    if (_mapOverlayFilter == 'All' || _mapOverlayFilter == 'Technician DSS Zones') {
+      final effectiveDssZoneRecords = <DssZoneRecord>[
+        for (final rec in service.cropRecommendations)
+          DssZoneRecord(
+            id: rec.id,
+            name: rec.zoneName,
+            barangay: rec.barangay,
+            soilType: rec.soilType,
+            recommendedCrops: rec.suggestedCrops.join(', '),
+            irrigationAdvice: rec.irrigationAdvice,
+            pestAdvice: rec.pestWarnings,
+            notes: rec.seasonalNotes,
+            boundaryPoints: rec.boundaryPoints,
+            landAreaHectares: calculatePolygonAreaHectares(rec.boundaryPoints),
+            createdAt: rec.createdAt,
           ),
-        );
+        for (final z in _dssZones)
+          if (!service.cropRecommendations.any((r) => r.id == z.id))
+            z,
+      ];
+
+      for (final zone in effectiveDssZoneRecords) {
+        if (zone.boundaryPoints.length >= 3) {
+          farmBoundaryPolygons.add(
+            Polygon(
+              points: zone.boundaryPoints,
+              color: const Color(0xFF16A34A).withValues(alpha: 0.35),
+              borderColor: const Color(0xFF16A34A),
+              borderStrokeWidth: 4.0,
+            ),
+          );
+
+          mapMarkers.add(_buildDssZoneMarker(zone, () {
+            LatLng center = calculatePolygonCentroid(zone.boundaryPoints);
+            setState(() {
+              _mapCenter = center;
+              _mapZoom = 17.5;
+            });
+            _showDssZoneDetailDialog(context, service, zone, isTagalog);
+          }));
+        }
       }
     }
 
@@ -2182,6 +2074,63 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
               initialZoom: _mapZoom,
               markers: mapMarkers,
               extraPolygons: farmBoundaryPolygons,
+            ),
+          ),
+
+          // FLOATING MAP BOUNDARY FILTER BAR (ALL BORDERS vs FARMERS LAND vs DSS ZONES)
+          Positioned(
+            left: 16,
+            top: 16,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: primaryAccent, width: 1.5),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))],
+              ),
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                style: ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return primaryAccent;
+                    }
+                    return Colors.transparent;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith((states) {
+                    if (states.contains(WidgetState.selected)) {
+                      return Colors.white;
+                    }
+                    return primaryAccent;
+                  }),
+                ),
+                segments: [
+                  ButtonSegment(
+                    value: 'All',
+                    icon: const Icon(Icons.layers_rounded, size: 16),
+                    label: Text(isTagalog ? 'Lahat (Both)' : 'All Borders', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                  ),
+                  ButtonSegment(
+                    value: 'Farmers Land',
+                    icon: const Icon(Icons.agriculture_rounded, size: 16),
+                    label: Text(isTagalog ? 'Lupa ng Magsasaka' : 'Farmers Land', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                  ),
+                  ButtonSegment(
+                    value: 'Technician DSS Zones',
+                    icon: const Icon(Icons.map_rounded, size: 16),
+                    label: Text(isTagalog ? 'DSS Area Zones' : 'DSS Area Zones', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+                selected: {_mapOverlayFilter},
+                onSelectionChanged: (s) {
+                  setState(() {
+                    _mapOverlayFilter = s.first;
+                  });
+                },
+              ),
             ),
           ),
           Positioned(
@@ -2228,6 +2177,26 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
     if (!availableCrops.contains(_dssSelectedCrop)) {
       _dssSelectedCrop = availableCrops.first;
     }
+
+    final displayZones = <DssZoneRecord>[
+      for (final rec in service.cropRecommendations)
+        DssZoneRecord(
+          id: rec.id,
+          name: rec.zoneName,
+          barangay: rec.barangay,
+          soilType: rec.soilType,
+          recommendedCrops: rec.suggestedCrops.join(', '),
+          irrigationAdvice: rec.irrigationAdvice,
+          pestAdvice: rec.pestWarnings,
+          notes: rec.seasonalNotes,
+          boundaryPoints: rec.boundaryPoints,
+          landAreaHectares: calculatePolygonAreaHectares(rec.boundaryPoints),
+          createdAt: rec.createdAt,
+        ),
+      for (final z in _dssZones)
+        if (!service.cropRecommendations.any((r) => r.id == z.id))
+          z,
+    ];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(18),
@@ -2412,6 +2381,176 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                     ),
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // DSS AREA BOUNDARY ZONES & SPECIAL LOCATIONS SECTION
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: cardBorder),
+              boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 2))],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+                            child: const Icon(Icons.map_rounded, color: Color(0xFF16A34A), size: 22),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isTagalog ? 'Mga Mapped DSS Area Zones at Uri ng Lupa' : 'Mapped DSS Area Zones & Special Locations',
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: textColor),
+                                ),
+                                Text(
+                                  isTagalog ? 'Mag-plot ng boundary zone sa mapa para itakda ang uri ng lupa at kung ano ang puwedeng itanim' : 'Plot location boundaries on map to set soil types and suitable crops per zone',
+                                  style: TextStyle(fontSize: 11.5, color: subtextColor),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0056B3),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
+                      onPressed: () => _showCreateDssZoneDialog(context, isTagalog, service),
+                      icon: const Icon(Icons.add_location_alt_rounded, size: 18),
+                      label: Text(
+                        isTagalog ? '➕ Mag-plot ng Area Boundary' : '➕ Draw Area Boundary Zone',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                if (displayZones.isEmpty)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        isTagalog ? 'Walang na-plot na DSS Area Zone pa sa Supabase.' : 'No DSS boundary zones plotted yet in Supabase.',
+                        style: TextStyle(color: subtextColor),
+                      ),
+                    ),
+                  )
+                else
+                  ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: displayZones.length,
+                    itemBuilder: (context, index) {
+                      final zone = displayZones[index];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDark ? const Color(0xFF0F172A) : const Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on_rounded, color: Color(0xFF0056B3), size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${zone.name} (Brgy. ${zone.barangay})',
+                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: textColor),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(color: const Color(0xFFD97706).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+                                  child: Text('Lupa: ${zone.soilType}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFB45309))),
+                                ),
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(color: const Color(0xFF16A34A).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
+                                  child: Text('${zone.landAreaHectares.toStringAsFixed(1)} ha', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '🌾 Puwedeng Itanim: ${zone.recommendedCrops}',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0056B3)),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '💧 Patubig: ${zone.irrigationAdvice} • 🐛 Pest Alert: ${zone.pestAdvice}',
+                              style: TextStyle(fontSize: 11.5, color: subtextColor),
+                            ),
+                            if (zone.notes.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                '📝 Bilin: ${zone.notes}',
+                                style: TextStyle(fontSize: 11.5, fontStyle: FontStyle.italic, color: subtextColor),
+                              ),
+                            ],
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF0056B3),
+                                    side: const BorderSide(color: Color(0xFF0056B3)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  ),
+                                  icon: const Icon(Icons.edit_location_alt_rounded, size: 16),
+                                  label: Text(isTagalog ? 'I-edit ang Boundary Zone' : 'Edit Zone Boundary', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  onPressed: () => _showCreateDssZoneDialog(context, isTagalog, service, zone),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.redAccent,
+                                    side: const BorderSide(color: Colors.redAccent),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  ),
+                                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                                  label: Text(isTagalog ? 'Bura' : 'Delete', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                                  onPressed: () async {
+                                    setState(() {
+                                      _dssZones.removeWhere((z) => z.id == zone.id);
+                                    });
+                                    await service.deleteTechnicianCropRecommendation(zone.id);
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
           ),
@@ -3303,6 +3442,14 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
   void _showEditFarmBoundaryDialog(BuildContext context, AccountService service, FarmRecord farm, bool isTagalog) {
     final List<LatLng> boundaryPoints = List.from(farm.boundaryPoints);
     String selectedSoilType = farm.soilType.isNotEmpty ? farm.soilType : 'Clay Loam';
+    String seasonSuitability = farm.seasonSuitability.isNotEmpty ? farm.seasonSuitability : 'Irrigated Lowland (NIA Canal Water Year-Round)';
+    String soilPh = farm.soilPh.isNotEmpty ? farm.soilPh : 'Optimal pH (6.0 - 6.8) - High NPK Rating';
+    String fertilizerAdvice = farm.fertilizerAdvice.isNotEmpty ? farm.fertilizerAdvice : 'Urea (46-0-0) @ 2-3 bags/ha + Complete (14-14-14)';
+    String irrigationAdvice = farm.irrigationAdvice.isNotEmpty ? farm.irrigationAdvice : 'Maintain 3-5 cm shallow water level (AWD)';
+    String pestAdvice = farm.pestAdvice.isNotEmpty ? farm.pestAdvice : 'Monitor for Stem Borer & Planthopper; Neem Oil Spray';
+    String recommendedCrops = farm.recommendedCrops.isNotEmpty ? farm.recommendedCrops : 'Rice / Palay (Inbred & Hybrid)';
+    final notesCtrl = TextEditingController(text: farm.technicianNotes);
+    bool isPanelExpanded = false; // MINIMIZABLE PANEL CONTROL (Defaults to minimized for max map space)
     final MapController mapController = MapController();
 
     showDialog(
@@ -3342,6 +3489,11 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                     ),
                   ),
                   IconButton(
+                    icon: Icon(isPanelExpanded ? Icons.tune_rounded : Icons.tune_outlined, color: Colors.white),
+                    tooltip: isPanelExpanded ? 'Minimize Options' : 'Configure DSS & Soil Rules',
+                    onPressed: () => setDialogState(() => isPanelExpanded = !isPanelExpanded),
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.close_rounded, color: Colors.white),
                     onPressed: () => Navigator.pop(ctx),
                   ),
@@ -3349,47 +3501,270 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
               ),
             ),
             content: SizedBox(
-              width: 580,
-              height: 480,
+              width: 760,
+              height: 600,
               child: Column(
                 children: [
-                  // SOIL TYPE SELECTION BAR
+                  // MINIMIZABLE / EXPANDABLE DSS LAND USAGE CONFIGURATION PANEL
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    width: double.infinity,
                     color: const Color(0xFFEFF6FF),
-                    child: Row(
+                    child: Column(
                       children: [
-                        const Icon(Icons.terrain_rounded, color: Color(0xFFD97706), size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          isTagalog ? 'Uri ng Lupa (Soil Type):' : 'Soil Type:',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E3A8A)),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: selectedSoilType,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              isDense: true,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              fillColor: Colors.white,
-                              filled: true,
+                        // MINIMIZED BAR (Compact 1-line summary when collapsed)
+                        InkWell(
+                          onTap: () => setDialogState(() => isPanelExpanded = !isPanelExpanded),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.psychology_rounded, color: Color(0xFF0056B3), size: 20),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [
+                                        Text(
+                                          '${isTagalog ? "DSS Plot Settings" : "DSS Plot Rules"}: ',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E3A8A)),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(color: const Color(0xFFD97706).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
+                                          child: Text('Lupa: $selectedSoilType', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFB45309))),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(color: const Color(0xFF16A34A).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
+                                          child: Text('Puwedeng Itanim: $recommendedCrops', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(color: const Color(0xFF0284C7).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6)),
+                                          child: Text('Tubig: $seasonSuitability', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0284C7))),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  isPanelExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                                  color: const Color(0xFF0056B3),
+                                  size: 20,
+                                ),
+                                Text(
+                                  isPanelExpanded ? (isTagalog ? 'I-minimize' : 'Minimize') : (isTagalog ? 'I-expand Options' : 'Expand Options'),
+                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0056B3)),
+                                ),
+                              ],
                             ),
-                            items: [
-                              'Clay Loam',
-                              'Silty Clay',
-                              'Alluvial Soil',
-                              'Sandy Loam',
-                              'Clay Soil',
-                              'Loam Soil'
-                            ].map((s) => DropdownMenuItem(value: s, child: Text(s, style: const TextStyle(fontSize: 12)))).toList(),
-                            onChanged: (val) {
-                              if (val != null) setDialogState(() => selectedSoilType = val);
-                            },
                           ),
                         ),
+
+                        // EXPANDABLE CHOICES PANEL FOR TECHNICIAN
+                        if (isPanelExpanded)
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 250),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              border: Border(bottom: BorderSide(color: Colors.grey.shade300)),
+                            ),
+                            child: SingleChildScrollView(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isTagalog
+                                        ? '⚙️ Techniyan Preskripsyon sa Lupa & Pananim (Land Use Zoning & DSS Rules):'
+                                        : '⚙️ Technician Soil & Crop Land Prescription (Land Zoning & DSS Rules):',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0056B3)),
+                                  ),
+                                  const SizedBox(height: 12),
+
+                                  // ROW 1: SOIL TYPE & SUITABLE CROPS
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: selectedSoilType,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Uri ng Lupa (Soil Type Classification)' : 'Soil Type Classification',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Clay Loam',
+                                            'Silty Clay',
+                                            'Alluvial Soil',
+                                            'Sandy Loam',
+                                            'Clay Soil',
+                                            'Loam Soil',
+                                            'Volcanic Loam'
+                                          ].map((s) => DropdownMenuItem(value: s, child: Text(s, style: const TextStyle(fontSize: 12)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => selectedSoilType = val);
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: recommendedCrops,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Ano ang Puwedeng Itanim Dito (Suitable Crops)' : 'Suitable Crops to Plant Here',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Rice / Palay (Inbred & Hybrid)',
+                                            'Solanaceous Crops (Talong, Kamatis, Sili)',
+                                            'High-Value Vegetables (Pechay, Sitaw, Kalabasa, Okra)',
+                                            'Grain & Feed Crops (Mais / Yellow Corn, White Corn)',
+                                            'Fruit Crops (Saging, Papaya, Mangga, Calamansi)',
+                                            'Root Crops (Kamote, Gabi, Cassava)',
+                                            'Diversified / Multi-Cropping (Gulay + Palay System)'
+                                          ].map((c) => DropdownMenuItem(value: c, child: Text(c, style: const TextStyle(fontSize: 11)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => recommendedCrops = val);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  // ROW 2: WATER / SEASON AVAILABILITY & SOIL PH FERTILITY
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: seasonSuitability,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Tubig & Season Suitability' : 'Irrigation & Season Suitability',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Irrigated Lowland (NIA Canal Water Year-Round)',
+                                            'Rainfed Lowland (Wet Season Only)',
+                                            'Upland Rainfed (Well-Drained Slope)',
+                                            'Flood-Prone Basin (Short-Duration Crops Only)'
+                                          ].map((w) => DropdownMenuItem(value: w, child: Text(w, style: const TextStyle(fontSize: 11)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => seasonSuitability = val);
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: soilPh,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Soil pH & Katabaan ng Lupa' : 'Soil pH & Fertility Rating',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Optimal pH (6.0 - 6.8) - High NPK Rating',
+                                            'Slightly Acidic (pH 5.2 - 5.8) - Apply Lime',
+                                            'Alkaline Soil (pH > 7.2) - Organic Matter Needed'
+                                          ].map((p) => DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => soilPh = val);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  // ROW 3: FERTILIZER REGIMEN & PEST MANAGEMENT ADVISORY
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: fertilizerAdvice,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Payo sa Abono / Fertilizer' : 'Recommended Fertilizer Regimen',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Urea (46-0-0) @ 2-3 bags/ha + Complete (14-14-14)',
+                                            'Complete (14-14-14) + Organic Compost',
+                                            'Potassium Nitrate + Organic Bio-fertilizer',
+                                            'Balanced NPK (16-16-16) Split Application'
+                                          ].map((f) => DropdownMenuItem(value: f, child: Text(f, style: const TextStyle(fontSize: 11)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => fertilizerAdvice = val);
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: pestAdvice,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: isTagalog ? 'Pest & Disease Advisory' : 'Pest & Disease Control Rule',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                          ),
+                                          items: [
+                                            'Monitor for Stem Borer & Planthopper; Neem Oil Spray',
+                                            'Fruit & Shoot Borer Traps + Botanical Spray',
+                                            'Integrated Pest Management (IPM) & Crop Rotation',
+                                            'Leaf Miner & Aphid Monitoring'
+                                          ].map((p) => DropdownMenuItem(value: p, child: Text(p, style: const TextStyle(fontSize: 11)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => pestAdvice = val);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  // ROW 4: TECHNICIAN FIELD NOTES / PRESCRIPTION
+                                  TextField(
+                                    controller: notesCtrl,
+                                    style: const TextStyle(fontSize: 12),
+                                    decoration: InputDecoration(
+                                      labelText: isTagalog ? 'Notes / Bilin ng Techniyan para sa Magsasaka' : 'Technician Field Advisory Notes for Farmer',
+                                      isDense: true,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton.icon(
+                                      onPressed: () => setDialogState(() => isPanelExpanded = false),
+                                      icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 16),
+                                      label: Text(isTagalog ? 'I-minimize para mag-drawing sa mapa 🗺️' : 'Minimize to draw on map 🗺️'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -3415,7 +3790,7 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                           ],
                           markers: [
                             for (int i = 0; i < boundaryPoints.length; i++)
-                              _buildDraggableHandle(i, boundaryPoints[i], mapController, setDialogState, boundaryPoints),
+                              _buildDraggableHandle(i, boundaryPoints[i], mapController, setDialogState, boundaryPoints, (_) {}),
                           ],
                           onTap: (point) {
                             setDialogState(() {
@@ -3455,7 +3830,7 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                 ),
                 icon: const Icon(Icons.check_circle_rounded, size: 18),
                 label: Text(
-                  isTagalog ? 'I-save ang Lupa at Uri ng Lupa' : 'Save Farm & Soil Type',
+                  isTagalog ? 'I-save ang Boundary at DSS Rules' : 'Save Boundary & DSS Rules',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
                 onPressed: boundaryPoints.length < 3
@@ -3478,6 +3853,13 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                           longitude: centroid.longitude,
                           boundaryPoints: boundaryPoints,
                           soilType: selectedSoilType,
+                          fertilizerAdvice: fertilizerAdvice,
+                          irrigationAdvice: irrigationAdvice,
+                          pestAdvice: pestAdvice,
+                          technicianNotes: notesCtrl.text.trim(),
+                          recommendedCrops: recommendedCrops,
+                          seasonSuitability: seasonSuitability,
+                          soilPh: soilPh,
                         );
 
                         if (ctx.mounted) {
@@ -3486,8 +3868,8 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
                             SnackBar(
                               content: Text(
                                 isTagalog
-                                    ? 'Matagumpay na na-save sa Supabase ang boundary at soil type ($selectedSoilType) ni ${farm.farmerName}!'
-                                    : 'Successfully saved boundary & soil type ($selectedSoilType) for ${farm.farmerName} in Supabase!',
+                                    ? 'Matagumpay na na-save sa Supabase ang boundary at DSS rules ni ${farm.farmerName}!'
+                                    : 'Successfully saved boundary & DSS rules for ${farm.farmerName} in Supabase!',
                               ),
                               backgroundColor: const Color(0xFF0056B3),
                             ),
@@ -3502,81 +3884,634 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
     );
   }
 
-  void _addOrInsertPoint(LatLng p, List<LatLng> boundaryPoints) {
-    if (boundaryPoints.length < 3) {
-      boundaryPoints.add(p);
-      return;
-    }
-    final k = math.cos(p.latitude * math.pi / 180);
-    double distanceSqToSegment(LatLng a, LatLng b) {
-      final ax = a.longitude * k, ay = a.latitude;
-      final bx = b.longitude * k, by = b.latitude;
-      final px = p.longitude * k, py = p.latitude;
-      final dx = bx - ax, dy = by - ay;
-      final len2 = dx * dx + dy * dy;
-      final t = len2 == 0 ? 0.0 : (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0);
-      final cx = ax + t * dx, cy = ay + t * dy;
-      return (px - cx) * (px - cx) + (py - cy) * (py - cy);
-    }
-    var bestIndex = 0;
-    var minDistanceSq = double.infinity;
-    for (var i = 0; i < boundaryPoints.length; i++) {
-      final distSq = distanceSqToSegment(boundaryPoints[i], boundaryPoints[(i + 1) % boundaryPoints.length]);
-      if (distSq < minDistanceSq) {
-        minDistanceSq = distSq;
-        bestIndex = i;
-      }
-    }
-    boundaryPoints.insert(bestIndex + 1, p);
-  }
+  void _showCreateDssZoneDialog(
+    BuildContext context,
+    bool isTagalog,
+    AccountService service, [
+    DssZoneRecord? zoneToEdit,
+  ]) {
+    final isEditing = zoneToEdit != null;
+    final nameCtrl = TextEditingController(text: isEditing ? zoneToEdit.name : 'Biñan High-Yield Rice');
+    String selectedBrgy = isEditing ? zoneToEdit.barangay : 'Biñan';
+    String selectedSoilType = isEditing ? zoneToEdit.soilType : 'Clay Loam';
 
-  Marker _buildDraggableHandle(int i, LatLng point, MapController mapController, StateSetter setMapState, List<LatLng> boundaryPoints) {
-    return Marker(
-      key: ValueKey('drag_handle_$i'),
-      point: point,
-      width: 32,
-      height: 32,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onPanUpdate: (details) {
-          final newPos = _movePoint(mapController, boundaryPoints[i], details.delta);
-          setMapState(() {
-            boundaryPoints[i] = newPos;
-          });
-        },
-        onLongPress: () {
-          if (boundaryPoints.length <= 3) return;
-          setMapState(() {
-            boundaryPoints.removeAt(i);
-          });
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF0056B3),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-            boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2))],
-          ),
-          child: Center(
-            child: Text(
-              '${i + 1}',
-              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+    final List<String> suggestedCrops = isEditing && zoneToEdit.recommendedCrops.isNotEmpty
+        ? zoneToEdit.recommendedCrops.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()
+        : ['Rice', 'Talong (Eggplant)', 'Kamatis (Tomato)'];
+    final addCropCtrl = TextEditingController();
+
+    final phCtrl = TextEditingController(text: isEditing ? zoneToEdit.notes : '6.0 - 6.8');
+    final fertCtrl = TextEditingController(text: isEditing ? zoneToEdit.notes : 'Urea (46-0-0) 2-3 bags/ha');
+    final waterCtrl = TextEditingController(text: isEditing ? zoneToEdit.irrigationAdvice : 'Maintain 3-5 cm shallow water level (AWD)');
+    final pestCtrl = TextEditingController(text: isEditing ? zoneToEdit.pestAdvice : 'Monitor for Stem Borer & Planthopper');
+    final notesCtrl = TextEditingController(text: isEditing ? zoneToEdit.notes : 'Highly recommended for 2nd cropping season');
+
+    final List<LatLng> boundaryPoints = isEditing ? List.from(zoneToEdit.boundaryPoints) : [];
+    bool isSidePanelMinimized = false;
+    final MapController mapController = MapController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final computedHa = calculatePolygonAreaHectares(boundaryPoints);
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            contentPadding: EdgeInsets.zero,
+            backgroundColor: const Color(0xFFF8FAFC),
+            title: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: const BoxDecoration(
+                color: Color(0xFF0056B3),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.map_rounded, color: Colors.white, size: 24),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isEditing
+                              ? (isTagalog ? 'I-edit ang Suitability Zone & Boundary' : 'Edit Suitability Zone & Boundary')
+                              : (isTagalog ? 'Iguhit ang Suitability Zone & Boundary' : 'Draw Suitability Zone & Boundary'),
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
+                        ),
+                        Text(
+                          'Pagsanjan Special Location Zoning (${computedHa > 0 ? computedHa.toStringAsFixed(2) : "0.00"} ha)',
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFFBFDBFE)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(isSidePanelMinimized ? Icons.open_in_full_rounded : Icons.unfold_less_rounded, color: Colors.white),
+                    tooltip: isSidePanelMinimized ? 'Expand Form Panel' : 'Minimize Panel (Full Map View)',
+                    onPressed: () => setDialogState(() => isSidePanelMinimized = !isSidePanelMinimized),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+            content: SizedBox(
+              width: 980,
+              height: 640,
+              child: Row(
+                children: [
+                  // LEFT SIDE: INTERACTIVE SATELLITE MAP (EXACT MATCHING SCREENSHOT)
+                  Expanded(
+                    flex: isSidePanelMinimized ? 1 : 6,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.only(
+                              bottomLeft: const Radius.circular(24),
+                              bottomRight: isSidePanelMinimized ? const Radius.circular(24) : Radius.zero,
+                            ),
+                            child: PagsanjanMapWidget(
+                              mapController: mapController,
+                              initialCenter: boundaryPoints.isNotEmpty
+                                  ? calculatePolygonCentroid(boundaryPoints)
+                                  : (BarangayResolver.barangayCenters[selectedBrgy] ?? const LatLng(14.2790, 121.4550)),
+                              initialZoom: 16.5,
+                              extraPolygons: [
+                                // Existing DSS Area Zone Boundaries from Supabase & local state
+                                ...service.cropRecommendations
+                                    .where((rec) => !isEditing || rec.id != zoneToEdit.id)
+                                    .where((rec) => rec.boundaryPoints.length >= 3)
+                                    .map(
+                                      (rec) => Polygon(
+                                        points: rec.boundaryPoints,
+                                        color: const Color(0xFF0056B3).withValues(alpha: 0.25),
+                                        borderColor: const Color(0xFF0056B3),
+                                        borderStrokeWidth: 2.5,
+                                      ),
+                                    ),
+                                ..._dssZones
+                                    .where((z) => !isEditing || z.id != zoneToEdit.id)
+                                    .where((z) => !service.cropRecommendations.any((r) => r.id == z.id))
+                                    .where((z) => z.boundaryPoints.length >= 3)
+                                    .map(
+                                      (z) => Polygon(
+                                        points: z.boundaryPoints,
+                                        color: const Color(0xFF0056B3).withValues(alpha: 0.25),
+                                        borderColor: const Color(0xFF0056B3),
+                                        borderStrokeWidth: 2.5,
+                                      ),
+                                    ),
+                                // Currently being drawn/edited boundary zone (rendered in bright green)
+                                if (boundaryPoints.length >= 3)
+                                  Polygon(
+                                    points: boundaryPoints,
+                                    color: const Color(0xFF16A34A).withValues(alpha: 0.35),
+                                    borderColor: const Color(0xFF16A34A),
+                                    borderStrokeWidth: 4.0,
+                                  ),
+                              ],
+                              markers: [
+                                for (int i = 0; i < boundaryPoints.length; i++)
+                                  _buildDraggableHandle(i, boundaryPoints[i], mapController, setDialogState, boundaryPoints, (_) async {
+                                    if (boundaryPoints.isNotEmpty) {
+                                      await BarangayResolver.ensureLoaded();
+                                      final centroid = calculatePolygonCentroid(boundaryPoints);
+                                      final rawBrgy = BarangayResolver.resolveBarangay(centroid);
+                                      final detectedBrgy = AccountService.normalizeBarangay(rawBrgy);
+                                      if (AccountService.pagsanjanBarangays.contains(detectedBrgy)) {
+                                        setDialogState(() {
+                                          selectedBrgy = detectedBrgy;
+                                        });
+                                      }
+                                    }
+                                  }),
+                              ],
+                              onTap: (point) async {
+                                _addOrInsertPoint(point, boundaryPoints);
+                                if (boundaryPoints.isNotEmpty) {
+                                  await BarangayResolver.ensureLoaded();
+                                  final centroid = calculatePolygonCentroid(boundaryPoints);
+                                  final rawBrgy = BarangayResolver.resolveBarangay(centroid);
+                                  final detectedBrgy = AccountService.normalizeBarangay(rawBrgy);
+                                  if (AccountService.pagsanjanBarangays.contains(detectedBrgy)) {
+                                    selectedBrgy = detectedBrgy;
+                                  }
+                                }
+                                setDialogState(() {});
+                              },
+                            ),
+                          ),
+                        ),
+
+                        // TOP-LEFT FLOATING CARD (MATCHING SCREENSHOT)
+                        Positioned(
+                          top: 14,
+                          left: 14,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('👉 ', style: TextStyle(fontSize: 15)),
+                                Text(
+                                  isTagalog ? 'Tap map to draw\nborderline zone (3+ points)' : 'Tap map to draw\nborderline zone (3+ points)',
+                                  style: const TextStyle(
+                                    color: Color(0xFF0284C7),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // TOP-RIGHT FLOATING RE-EXPAND BUTTON (WHEN MINIMIZED)
+                        if (isSidePanelMinimized)
+                          Positioned(
+                            top: 14,
+                            right: 14,
+                            child: ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF0056B3),
+                                foregroundColor: Colors.white,
+                                elevation: 4,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              ),
+                              icon: const Icon(Icons.tune_rounded, size: 18),
+                              label: Text(
+                                isTagalog ? '⚙️ Buksan ang Form Panel' : '⚙️ Open Options Form',
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                              ),
+                              onPressed: () => setDialogState(() => isSidePanelMinimized = false),
+                            ),
+                          ),
+
+                        // BOTTOM-RIGHT FLOATING MAP CONTROL BUTTONS
+                        Positioned(
+                          right: 14,
+                          bottom: 14,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              FloatingActionButton.small(
+                                heroTag: 'dss_map_search_btn',
+                                backgroundColor: const Color(0xFF0056B3),
+                                foregroundColor: Colors.white,
+                                tooltip: 'Center Barangay',
+                                onPressed: () {
+                                  final center = BarangayResolver.barangayCenters[selectedBrgy] ?? const LatLng(14.2790, 121.4550);
+                                  mapController.move(center, 16.5);
+                                },
+                                child: const Icon(Icons.search_rounded, size: 18),
+                              ),
+                              const SizedBox(height: 6),
+                              FloatingActionButton.small(
+                                heroTag: 'dss_map_zoom_in_btn',
+                                backgroundColor: const Color(0xFF0056B3),
+                                foregroundColor: Colors.white,
+                                tooltip: 'Zoom In',
+                                onPressed: () {
+                                  mapController.move(mapController.camera.center, mapController.camera.zoom + 0.8);
+                                },
+                                child: const Icon(Icons.add_rounded, size: 20),
+                              ),
+                              const SizedBox(height: 6),
+                              FloatingActionButton.small(
+                                heroTag: 'dss_map_zoom_out_btn',
+                                backgroundColor: const Color(0xFF0056B3),
+                                foregroundColor: Colors.white,
+                                tooltip: 'Zoom Out',
+                                onPressed: () {
+                                  mapController.move(mapController.camera.center, mapController.camera.zoom - 0.8);
+                                },
+                                child: const Icon(Icons.remove_rounded, size: 20),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // RIGHT SIDE: CONFIGURATION FORM PANEL (MATCHING SCREENSHOT)
+                  if (!isSidePanelMinimized)
+                    Container(
+                      width: 400,
+                      height: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border(left: BorderSide(color: Colors.grey.shade300, width: 1.2)),
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              physics: const BouncingScrollPhysics(),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  // MINIMIZE HEADER ROW
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        isTagalog ? '⚙️ Zone Configuration' : '⚙️ Zone Configuration',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0056B3)),
+                                      ),
+                                      TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: const Color(0xFF0056B3),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        ),
+                                        icon: const Icon(Icons.chevron_right_rounded, size: 18),
+                                        label: Text(
+                                          isTagalog ? 'I-minimize' : 'Minimize',
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                                        ),
+                                        onPressed: () => setDialogState(() => isSidePanelMinimized = true),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  // 1. SUITABILITY ZONE NAME
+                                  TextFormField(
+                                    controller: nameCtrl,
+                                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                                    decoration: InputDecoration(
+                                      labelText: 'Suitability Zone Name',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // 2. BARANGAY & SOIL TYPE (2-COLUMN ROW)
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: AccountService.pagsanjanBarangays.contains(selectedBrgy) ? selectedBrgy : 'Biñan',
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: 'Barangay',
+                                            floatingLabelBehavior: FloatingLabelBehavior.always,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          ),
+                                          items: AccountService.pagsanjanBarangays.map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12.5)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => selectedBrgy = val);
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: selectedSoilType,
+                                          isExpanded: true,
+                                          decoration: InputDecoration(
+                                            labelText: 'Soil Type',
+                                            floatingLabelBehavior: FloatingLabelBehavior.always,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          ),
+                                          items: [
+                                            'Clay Loam',
+                                            'Silty Clay',
+                                            'Alluvial Soil',
+                                            'Sandy Loam',
+                                            'Clay Soil',
+                                            'Loam Soil',
+                                            'Volcanic Loam'
+                                          ].map((s) => DropdownMenuItem(value: s, child: Text(s, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)))).toList(),
+                                          onChanged: (val) {
+                                            if (val != null) setDialogState(() => selectedSoilType = val);
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // 3. MUNGKAHING PANANIM (SUGGESTED CROPS CHIPS) (MATCHING SCREENSHOT)
+                                  const Row(
+                                    children: [
+                                      Icon(Icons.eco_rounded, color: Color(0xFF7C3AED), size: 18),
+                                      SizedBox(width: 6),
+                                      Text(
+                                        'Mungkahing Pananim (Suggested Crops):',
+                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF7C3AED)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  // CHIP TAGS LIST (MATCHING EXACT SCREENSHOT PURPLE PILLS)
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      ...suggestedCrops.map((crop) {
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF7C3AED),
+                                            borderRadius: BorderRadius.circular(20),
+                                            boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                crop,
+                                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              GestureDetector(
+                                                onTap: () {
+                                                  setDialogState(() {
+                                                    suggestedCrops.remove(crop);
+                                                  });
+                                                },
+                                                child: Container(
+                                                  decoration: const BoxDecoration(color: Colors.white30, shape: BoxShape.circle),
+                                                  padding: const EdgeInsets.all(2),
+                                                  child: const Icon(Icons.close_rounded, color: Colors.white, size: 12),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+
+                                  // ADD CROP INPUT FIELD (MATCHING SCREENSHOT)
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextFormField(
+                                          controller: addCropCtrl,
+                                          style: const TextStyle(fontSize: 12.5),
+                                          decoration: InputDecoration(
+                                            hintText: 'Type or select Crop...',
+                                            isDense: true,
+                                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                          ),
+                                          onFieldSubmitted: (val) {
+                                            if (val.trim().isNotEmpty) {
+                                              setDialogState(() {
+                                                suggestedCrops.add(val.trim());
+                                                addCropCtrl.clear();
+                                              });
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      FloatingActionButton.small(
+                                        heroTag: 'add_crop_chip_btn',
+                                        backgroundColor: const Color(0xFF7C3AED),
+                                        foregroundColor: Colors.white,
+                                        elevation: 2,
+                                        onPressed: () {
+                                          final val = addCropCtrl.text.trim();
+                                          if (val.isNotEmpty) {
+                                            setDialogState(() {
+                                              suggestedCrops.add(val);
+                                              addCropCtrl.clear();
+                                            });
+                                          }
+                                        },
+                                        child: const Icon(Icons.add_rounded, size: 20),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // 4. TARGET SOIL PH RANGE
+                                  TextFormField(
+                                    controller: phCtrl,
+                                    style: const TextStyle(fontSize: 12.5),
+                                    decoration: InputDecoration(
+                                      labelText: 'Target Soil pH Range',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // 5. RECOMMENDED FERTILIZER
+                                  TextFormField(
+                                    controller: fertCtrl,
+                                    style: const TextStyle(fontSize: 12.5),
+                                    decoration: InputDecoration(
+                                      labelText: 'Recommended Fertilizer',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // 6. IRRIGATION & WATER ADVICE
+                                  TextFormField(
+                                    controller: waterCtrl,
+                                    style: const TextStyle(fontSize: 12.5),
+                                    decoration: InputDecoration(
+                                      labelText: 'Irrigation & Water Advice',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // 7. PEST & DISEASE ADVISORY WARNING
+                                  TextFormField(
+                                    controller: pestCtrl,
+                                    style: const TextStyle(fontSize: 12.5),
+                                    decoration: InputDecoration(
+                                      labelText: 'Pest & Disease Advisory Warning',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 14),
+
+                                  // 8. SEASONAL PLANTING NOTES
+                                  TextFormField(
+                                    controller: notesCtrl,
+                                    maxLines: 2,
+                                    style: const TextStyle(fontSize: 12.5),
+                                    decoration: InputDecoration(
+                                      labelText: 'Seasonal Planting Notes',
+                                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // ACTION BUTTONS
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(
+                                    isTagalog ? 'Kanselahin' : 'Cancel',
+                                    style: const TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: boundaryPoints.length < 3 ? Colors.grey : const Color(0xFF0056B3),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                  ),
+                                  icon: const Icon(Icons.send_rounded, size: 16),
+                                  label: Text(
+                                    isTagalog ? 'I-save at I-broadcast' : 'Save & Broadcast Zone',
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                  ),
+                                  onPressed: boundaryPoints.length < 3
+                                      ? null
+                                      : () async {
+                                          await BarangayResolver.ensureLoaded();
+                                          final centroid = calculatePolygonCentroid(boundaryPoints);
+                                          final rawBrgy = BarangayResolver.resolveBarangay(centroid);
+                                          final detectedBrgy = AccountService.normalizeBarangay(rawBrgy);
+                                          if (AccountService.pagsanjanBarangays.contains(detectedBrgy)) {
+                                            selectedBrgy = detectedBrgy;
+                                          }
+
+                                          final zoneName = nameCtrl.text.trim().isEmpty ? '$selectedBrgy High-Yield Zone' : nameCtrl.text.trim();
+                                          final totalHa = calculatePolygonAreaHectares(boundaryPoints);
+                                          final joinedCrops = suggestedCrops.join(', ');
+
+                                          final rec = TechnicianCropRecommendation(
+                                            id: isEditing ? zoneToEdit.id : 'DSS_ZONE_${DateTime.now().millisecondsSinceEpoch}',
+                                            technicianName: service.activeUserName.isNotEmpty ? service.activeUserName : 'MAO Technician',
+                                            zoneName: zoneName,
+                                            barangay: selectedBrgy,
+                                            suggestedCrops: List.from(suggestedCrops),
+                                            soilType: selectedSoilType,
+                                            targetPh: phCtrl.text.trim(),
+                                            recommendedFertilizer: fertCtrl.text.trim(),
+                                            irrigationAdvice: waterCtrl.text.trim(),
+                                            pestWarnings: pestCtrl.text.trim(),
+                                            seasonalNotes: notesCtrl.text.trim(),
+                                            boundaryPoints: List.from(boundaryPoints),
+                                            createdAt: DateTime.now(),
+                                          );
+
+                                          await service.saveTechnicianCropRecommendation(rec);
+
+                                          // Broadcast post to farmers in Supabase
+                                          service.addPost(
+                                            '📢 MAO Suitability Zone: $zoneName (Brgy. $selectedBrgy)',
+                                            '📍 Mapped Area: ${totalHa.toStringAsFixed(2)} ha\n🌱 Soil Type: $selectedSoilType (pH: ${phCtrl.text.trim()})\n🌾 Suggested Crops: $joinedCrops\n🧪 Fertilizer: ${fertCtrl.text.trim()}\n💧 Water & Irrigation: ${waterCtrl.text.trim()}\n🐛 Pest Control: ${pestCtrl.text.trim()}\n📝 Notes: ${notesCtrl.text.trim()}',
+                                            category: 'General Advisory',
+                                          );
+
+                                          if (ctx.mounted) {
+                                            Navigator.pop(ctx);
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  isTagalog
+                                                      ? 'Matagumpay na na-save at naipost ang Suitability Zone "$zoneName"!'
+                                                      : 'Successfully saved & broadcasted Suitability Zone "$zoneName"!',
+                                                ),
+                                                backgroundColor: const Color(0xFF0056B3),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
-  }
-
-  LatLng _movePoint(MapController mapController, LatLng from, Offset delta) {
-    try {
-      final camera = mapController.camera;
-      final screenPoint = camera.latLngToScreenPoint(from);
-      final newScreenPoint = math.Point(screenPoint.x + delta.dx, screenPoint.y + delta.dy);
-      return camera.pointToLatLng(newScreenPoint);
-    } catch (_) {
-      return from;
-    }
   }
 
   void _showAddFindingsDialog(BuildContext context, TechnicianVisit visit, bool isTagalog) {
@@ -3621,1646 +4556,4 @@ class _TechnicianScreenState extends State<TechnicianScreen> {
       ),
     );
   }
-<<<<<<< HEAD
-
-  void _showVisitDetailsDialog(BuildContext context, TechnicianVisit visit, AccountService service, bool isTagalog) {
-    final farmer = service.farmers.firstWhere(
-      (f) => f.id == visit.farmerId || f.profileName.toLowerCase() == visit.farmerName.toLowerCase(),
-      orElse: () => Farmer(
-        id: visit.farmerId,
-        username: 'farmer',
-        password: '',
-        profileName: visit.farmerName,
-        barangay: visit.barangay,
-        contactNumber: 'N/A',
-        organization: 'Independent',
-      ),
-    );
-
-    final farm = service.farms.firstWhere(
-      (f) => f.farmerId == farmer.id || f.farmerName == farmer.profileName,
-      orElse: () => FarmRecord(
-        id: 'AUTO',
-        farmerId: farmer.id,
-        farmerName: farmer.profileName,
-        locationName: 'Sitio ${farmer.barangay}',
-        latitude: 14.2790,
-        longitude: 121.4550,
-        landAreaHectares: 1.5,
-        tenureStatus: 'Owner',
-        cropType: visit.cropType,
-        barangay: farmer.barangay,
-      ),
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            const Icon(Icons.person_pin_rounded, color: Color(0xFF0056B3), size: 28),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(visit.farmerName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-                  Text('${isTagalog ? "Detalye ng Bisita" : "Field Visit Details"} • Brgy. ${visit.barangay}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 460,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(isTagalog ? '👤 Impormasyon ng Magsasaka:' : '👤 Farmer Information:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0056B3))),
-                      const SizedBox(height: 6),
-                      Text('• Pangalan: ${farmer.profileName}', style: const TextStyle(fontSize: 13)),
-                      Text('• Username: @${farmer.username}', style: const TextStyle(fontSize: 13)),
-                      Text('• Kontak: ${farmer.contactNumber}', style: const TextStyle(fontSize: 13)),
-                      Text('• Asosasyon: ${farmer.organization}', style: const TextStyle(fontSize: 13)),
-                      Text('• Barangay: ${farmer.barangay}', style: const TextStyle(fontSize: 13)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(isTagalog ? '🌾 Impormasyon ng Sakahan:' : '🌾 Farm Information:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF16A34A))),
-                      const SizedBox(height: 6),
-                      Text('• Lokasyon: ${farm.locationName}', style: const TextStyle(fontSize: 13)),
-                      Text('• Tanim: ${farm.cropType}', style: const TextStyle(fontSize: 13)),
-                      Text('• Laki ng Lupa: ${farm.landAreaHectares} ha', style: const TextStyle(fontSize: 13)),
-                      Text('• Katayuan sa Lupa: ${farm.tenureStatus}', style: const TextStyle(fontSize: 13)),
-                      Text('• Uri ng Lupa: ${farm.soilType}', style: const TextStyle(fontSize: 13)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(isTagalog ? '📋 Iskedyul at Layunin:' : '📋 Schedule & Purpose:', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFD97706))),
-                      const SizedBox(height: 6),
-                      Text('• Petsa: ${DateFormat('MMM dd, yyyy · hh:mm a').format(visit.scheduledDate)}', style: const TextStyle(fontSize: 13)),
-                      Text('• Layunin: ${visit.purpose}', style: const TextStyle(fontSize: 13)),
-                      Text('• Status: ${visit.status}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                      if (visit.findings.isNotEmpty)
-                        Text('• Natuklasan: ${visit.findings}', style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(isTagalog ? 'Isara' : 'Close')),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0056B3), foregroundColor: Colors.white),
-            icon: const Icon(Icons.polyline_rounded, size: 16),
-            label: Text(isTagalog ? 'I-plot ang Boundary' : 'Plot Boundary'),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _showEditFarmBoundaryDialog(context, service, farm, isTagalog);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showAddFarmLotDialog(BuildContext context, AccountService service, Farmer farmer, bool isTagalog) {
-    final locationCtrl = TextEditingController(text: 'Farm Lot 2, Brgy. ${farmer.barangay}');
-    final areaCtrl = TextEditingController(text: '1.5');
-    String selectedCrop = 'Rice';
-    String selectedTenure = 'Owner';
-    String selectedBrgy = farmer.barangay;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              const Icon(Icons.add_location_alt_rounded, color: Color(0xFF0056B3)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isTagalog ? 'Magdagdag ng Bagong Lupa kay ${farmer.profileName}' : 'Add New Farm Lot for ${farmer.profileName}',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: locationCtrl,
-                  decoration: InputDecoration(
-                    labelText: isTagalog ? 'Lokasyon ng Lupa' : 'Farm Lot Location/Address',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: areaCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: isTagalog ? 'Laki (Hectares)' : 'Land Area (Hectares)',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: AccountService.pagsanjanBarangays.contains(selectedBrgy) ? selectedBrgy : AccountService.pagsanjanBarangays.first,
-                        decoration: InputDecoration(
-                          labelText: 'Barangay',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: AccountService.pagsanjanBarangays.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
-                        onChanged: (val) => setDialogState(() => selectedBrgy = val ?? farmer.barangay),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: selectedCrop,
-                        decoration: InputDecoration(
-                          labelText: isTagalog ? 'Pananim' : 'Crop Type',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: ['Rice', 'Talong (Eggplant)', 'Kamatis (Tomato)', 'Corn', 'Banana', 'Vegetables']
-                            .map((c) => DropdownMenuItem(value: c, child: Text(c)))
-                            .toList(),
-                        onChanged: (val) => setDialogState(() => selectedCrop = val ?? 'Rice'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: selectedTenure,
-                        decoration: InputDecoration(
-                          labelText: isTagalog ? 'Tenure' : 'Tenure Status',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: ['Owner', 'Tenant', 'Lease']
-                            .map((t) => DropdownMenuItem(value: t, child: Text(t)))
-                            .toList(),
-                        onChanged: (val) => setDialogState(() => selectedTenure = val ?? 'Owner'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(isTagalog ? 'Kanselahin' : 'Cancel')),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0056B3), foregroundColor: Colors.white),
-              icon: const Icon(Icons.check_rounded, size: 16),
-              label: Text(isTagalog ? 'I-save ang Bagong Lupa' : 'Save New Lot'),
-              onPressed: () async {
-                final haVal = double.tryParse(areaCtrl.text.trim()) ?? 1.0;
-                await service.addFarmRecord(
-                  farmerId: farmer.id,
-                  farmerName: farmer.profileName,
-                  locationName: locationCtrl.text.trim().isEmpty ? 'Farm Lot, Brgy. $selectedBrgy' : locationCtrl.text.trim(),
-                  latitude: 14.2790,
-                  longitude: 121.4550,
-                  landAreaHectares: haVal,
-                  tenureStatus: selectedTenure,
-                  cropType: selectedCrop,
-                  barangay: selectedBrgy,
-                  boundaryPoints: [],
-                );
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        isTagalog
-                            ? 'Matagumpay na naidagdag ang panibagong sakahan/lupa kay ${farmer.profileName}!'
-                            : 'Successfully added new farm lot for ${farmer.profileName}!',
-                      ),
-                      backgroundColor: const Color(0xFF0056B3),
-                    ),
-                  );
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
-
-  void _showFarmMapDetailModal(BuildContext context, AccountService service, Farmer farmer, List<FarmRecord> farmerFarms, bool isTagalog) {
-    FarmRecord selectedFarm = farmerFarms.isNotEmpty
-        ? farmerFarms.first
-        : FarmRecord(
-            id: 'AUTO_${farmer.id}',
-            farmerId: farmer.id,
-            farmerName: farmer.profileName,
-            locationName: 'Sitio ${farmer.barangay}',
-            latitude: 14.2790,
-            longitude: 121.4550,
-            landAreaHectares: 1.5,
-            tenureStatus: 'Owner',
-            cropType: 'Rice',
-            barangay: farmer.barangay,
-            soilType: 'Clay Loam',
-          );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final isMultiLot = farmerFarms.length >= 2;
-          final totalHa = farmerFarms.fold(0.0, (sum, f) => sum + f.landAreaHectares);
-          final mapMarkers = <Marker>[
-            Marker(
-              point: LatLng(selectedFarm.latitude, selectedFarm.longitude),
-              width: 44,
-              height: 48,
-              child: const Icon(Icons.location_on_rounded, color: Color(0xFF0056B3), size: 36),
-            ),
-          ];
-
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            contentPadding: EdgeInsets.zero,
-            backgroundColor: const Color(0xFFF8FAFC),
-            title: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              decoration: const BoxDecoration(
-                color: Color(0xFF0056B3),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.map_rounded, color: Colors.white, size: 24),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${isTagalog ? "Mapa ng Sakahan ni" : "Farm Map -"} ${farmer.profileName}',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        Text(
-                          'Brgy. ${farmer.barangay} • ${farmerFarms.length} Farm Lot(s) • Total: ${totalHa.toStringAsFixed(1)} ha',
-                          style: const TextStyle(fontSize: 11.5, color: Color(0xFFBFDBFE)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: Colors.white),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-            ),
-            content: SizedBox(
-              width: 680,
-              height: 560,
-              child: Column(
-                children: [
-                  if (isMultiLot)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      color: const Color(0xFFEFF6FF),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.holiday_village_rounded, color: Color(0xFF0056B3), size: 18),
-                          const SizedBox(width: 8),
-                          Text(
-                            isTagalog ? 'Pumili ng Lupa na Tingnan:' : 'Select Farm Lot:',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0056B3)),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: selectedFarm.id,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                isDense: true,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                                filled: true,
-                                fillColor: Colors.white,
-                              ),
-                              items: farmerFarms.map((f) => DropdownMenuItem(
-                                value: f.id,
-                                child: Text('${f.cropType} (${f.landAreaHectares} ha) - ${f.locationName}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                              )).toList(),
-                              onChanged: (selectedId) {
-                                if (selectedId != null) {
-                                  setModalState(() {
-                                    selectedFarm = farmerFarms.firstWhere((f) => f.id == selectedId);
-                                  });
-                                }
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  Expanded(
-                    child: PagsanjanMapWidget(
-                      initialCenter: selectedFarm.latitude != 0 ? LatLng(selectedFarm.latitude, selectedFarm.longitude) : const LatLng(14.2790, 121.4550),
-                      initialZoom: 16.5,
-                      markers: mapMarkers,
-                      extraPolygons: [
-                        if (selectedFarm.boundaryPoints.length >= 3)
-                          Polygon(
-                            points: selectedFarm.boundaryPoints,
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.35),
-                            borderColor: const Color(0xFF0056B3),
-                            borderStrokeWidth: 3.0,
-                          ),
-                      ],
-                      extraPolylines: selectedFarm.boundaryPoints.length >= 2
-                          ? [
-                              Polyline(
-                                points: selectedFarm.boundaryPoints.length >= 3 ? [...selectedFarm.boundaryPoints, selectedFarm.boundaryPoints.first] : selectedFarm.boundaryPoints,
-                                color: const Color(0xFF0056B3),
-                                strokeWidth: 3.5,
-                              )
-                            ]
-                          : [],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    color: Colors.white,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '🌾 ${selectedFarm.cropType} (${selectedFarm.landAreaHectares} ha)',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0056B3)),
-                              ),
-                              Text(
-                                'Soil: ${selectedFarm.soilType.isEmpty ? "Clay Loam" : selectedFarm.soilType} • Location: ${selectedFarm.locationName}',
-                                style: const TextStyle(fontSize: 11, color: Colors.grey),
-                              ),
-                            ],
-                          ),
-                        ),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0056B3),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          icon: const Icon(Icons.polyline_rounded, size: 16),
-                          label: Text(
-                            isTagalog ? '✏️ Iguhit / Edit Boundary' : '✏️ Draw / Edit Boundary',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                          ),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _showEditFarmBoundaryDialog(context, service, selectedFarm, isTagalog);
-                          },
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF16A34A),
-                            side: const BorderSide(color: Color(0xFF16A34A)),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          icon: const Icon(Icons.add_location_alt_rounded, size: 16),
-                          label: Text(isTagalog ? '➕ Dagdag Lupa' : '➕ Add Lot', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            _showAddFarmLotDialog(context, service, farmer, isTagalog);
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showVisitMapDetailModal(BuildContext context, AccountService service, TechnicianVisit visit, bool isTagalog) {
-    final farmer = service.farmers.firstWhere(
-      (f) => f.id == visit.farmerId || f.profileName.toLowerCase() == visit.farmerName.toLowerCase(),
-      orElse: () => Farmer(
-        id: visit.farmerId,
-        username: 'farmer',
-        password: '',
-        profileName: visit.farmerName,
-        barangay: visit.barangay,
-        contactNumber: 'N/A',
-        organization: 'Independent',
-      ),
-    );
-
-    final farmerFarm = service.farms.firstWhere(
-      (f) => f.farmerId == visit.farmerId || f.farmerName.toLowerCase() == visit.farmerName.toLowerCase(),
-      orElse: () => FarmRecord(
-        id: 'AUTO_${visit.farmerId}',
-        farmerId: visit.farmerId,
-        farmerName: visit.farmerName,
-        locationName: 'Sitio ${visit.barangay}',
-        latitude: 14.2790,
-        longitude: 121.4550,
-        landAreaHectares: 2.0,
-        tenureStatus: 'Owner',
-        cropType: visit.cropType,
-        barangay: visit.barangay,
-        soilType: 'Clay Loam',
-      ),
-    );
-
-    final isCompleted = visit.status == 'Completed';
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        contentPadding: EdgeInsets.zero,
-        backgroundColor: const Color(0xFFF8FAFC),
-        title: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          decoration: const BoxDecoration(
-            color: Color(0xFF0056B3),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.event_note_rounded, color: Colors.white, size: 24),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${isTagalog ? "Iskedyul ng Pagbisita kay" : "Field Visit Map -"} ${visit.farmerName}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    Text(
-                      'Brgy. ${visit.barangay} • ${visit.cropType} • ${DateFormat('MMM dd, yyyy · hh:mm a').format(visit.scheduledDate)}',
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFFBFDBFE)),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
-                onPressed: () => Navigator.pop(ctx),
-              ),
-            ],
-          ),
-        ),
-        content: SizedBox(
-          width: 680,
-          height: 560,
-          child: Column(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                color: const Color(0xFFEFF6FF),
-                child: Row(
-                  children: [
-                    const Icon(Icons.info_outline_rounded, color: Color(0xFF0056B3), size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${isTagalog ? "Layunin" : "Purpose"}: ${visit.purpose}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0056B3)),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: (isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7)).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        visit.status,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: isCompleted ? const Color(0xFF16A34A) : const Color(0xFF0284C7),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: PagsanjanMapWidget(
-                  initialCenter: farmerFarm.latitude != 0 ? LatLng(farmerFarm.latitude, farmerFarm.longitude) : const LatLng(14.2790, 121.4550),
-                  initialZoom: 16.5,
-                  markers: [
-                    Marker(
-                      point: LatLng(farmerFarm.latitude, farmerFarm.longitude),
-                      width: 44,
-                      height: 48,
-                      child: const Icon(Icons.location_on_rounded, color: Color(0xFF0056B3), size: 36),
-                    ),
-                  ],
-                  extraPolygons: [
-                    if (farmerFarm.boundaryPoints.length >= 3)
-                      Polygon(
-                        points: farmerFarm.boundaryPoints,
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.35),
-                        borderColor: const Color(0xFF0056B3),
-                        borderStrokeWidth: 3.0,
-                      ),
-                  ],
-                  extraPolylines: farmerFarm.boundaryPoints.length >= 2
-                      ? [
-                          Polyline(
-                            points: farmerFarm.boundaryPoints.length >= 3 ? [...farmerFarm.boundaryPoints, farmerFarm.boundaryPoints.first] : farmerFarm.boundaryPoints,
-                            color: const Color(0xFF0056B3),
-                            strokeWidth: 3.5,
-                          )
-                        ]
-                      : [],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.all(12),
-                color: Colors.white,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '👤 ${farmer.profileName} (📞 ${farmer.contactNumber})',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0056B3)),
-                          ),
-                          Text(
-                            '🌾 ${farmerFarm.cropType} (${farmerFarm.landAreaHectares} ha) • Soil: ${farmerFarm.soilType.isEmpty ? "Clay Loam" : farmerFarm.soilType}',
-                            style: const TextStyle(fontSize: 11, color: Colors.grey),
-                          ),
-                        ],
-                      ),
-                    ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0056B3),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                      icon: const Icon(Icons.polyline_rounded, size: 16),
-                      label: Text(
-                        isTagalog ? '✏️ Iguhit / Edit Boundary' : '✏️ Draw / Edit Boundary',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _showEditFarmBoundaryDialog(context, service, farmerFarm, isTagalog);
-                      },
-                    ),
-                    if (!isCompleted) ...[
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF16A34A),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        icon: const Icon(Icons.check_circle_rounded, size: 16),
-                        label: Text(
-                          isTagalog ? '✅ I-mark Completed' : '✅ Mark Completed',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showAddFindingsDialog(context, visit, isTagalog);
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // MODULE 2: FARMER & FARM/PLANTING MONITORING
-  // ==========================================
-  Widget _buildMonitoringView(
-    AccountService service,
-    bool isTagalog,
-    bool isDark,
-    Color cardBg,
-    Color textColor,
-    Color subtextColor,
-    Color cardBorder,
-    Color primaryAccent,
-  ) {
-    final farmers = service.farmers.where((f) {
-      final matchesBrgy = _selectedBarangayFilter == 'All' || f.barangay.toLowerCase() == _selectedBarangayFilter.toLowerCase();
-      final query = _searchQuery.toLowerCase();
-      final matchesQuery = query.isEmpty || f.profileName.toLowerCase().contains(query) || f.organization.toLowerCase().contains(query);
-
-      final farmerFarms = service.farms.where((farm) => farm.farmerId == f.id || farm.farmerName.toLowerCase() == f.profileName.toLowerCase()).toList();
-      final hasMappedFarm = farmerFarms.isNotEmpty && farmerFarms.any((farm) => farm.boundaryPoints.isNotEmpty);
-
-      return matchesBrgy && matchesQuery && hasMappedFarm;
-    }).toList();
-
-    farmers.sort((a, b) {
-      final aFarms = service.farms.where((f) => f.farmerId == a.id || f.farmerName == a.profileName).toList();
-      final bFarms = service.farms.where((f) => f.farmerId == b.id || f.farmerName == b.profileName).toList();
-
-      final aNeedsPlot = aFarms.isEmpty || aFarms.any((f) => f.boundaryPoints.isEmpty);
-      final bNeedsPlot = bFarms.isEmpty || bFarms.any((f) => f.boundaryPoints.isEmpty);
-
-      if (aNeedsPlot && !bNeedsPlot) return -1;
-      if (!aNeedsPlot && bNeedsPlot) return 1;
-      return a.profileName.compareTo(b.profileName);
-    });
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('DATABASE CROP MONITORING', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0056B3), letterSpacing: 1)),
-                  const SizedBox(height: 2),
-                  Text(
-                    isTagalog ? 'Pagsubaybay sa Magsasaka at Tanim' : 'Farmer & Farm/Planting Monitoring',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: textColor),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // SEARCH & BARANGAY FILTER
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                  style: TextStyle(color: textColor, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: isTagalog ? 'Magsaliksik ng magsasaka sa database...' : 'Search farmer name or association from database...',
-                    hintStyle: TextStyle(color: subtextColor, fontSize: 12),
-                    prefixIcon: Icon(Icons.search_rounded, color: subtextColor, size: 18),
-                    filled: true,
-                    fillColor: cardBg,
-                    isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 160,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _selectedBarangayFilter,
-                  dropdownColor: cardBg,
-                  style: TextStyle(color: textColor, fontSize: 12),
-                  decoration: InputDecoration(
-                    labelText: 'Barangay',
-                    isDense: true,
-                    filled: true,
-                    fillColor: cardBg,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  ),
-                  items: ['All', ...AccountService.pagsanjanBarangays].map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
-                  onChanged: (val) => setState(() => _selectedBarangayFilter = val ?? 'All'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // MONITORING TABLE FROM SUPABASE DATABASE
-          if (farmers.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  isTagalog ? 'Walang nahanap na magsasaka sa database.' : 'No farmers found in database.',
-                  style: TextStyle(color: subtextColor),
-                ),
-              ),
-            )
-          else
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: cardBg,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: cardBorder),
-                boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    headingRowColor: WidgetStateProperty.all(isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF)),
-                    dataRowMaxHeight: 68,
-                    columnSpacing: 18,
-                    columns: [
-                      DataColumn(label: Text(isTagalog ? 'Magsasaka' : 'Farmer Name', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Barangay & Asosasyon' : 'Barangay & Association', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Tanim & Sukat (ha)' : 'Crops & Area (ha)', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Uri ng Lupa' : 'Soil Type', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Boundary Status' : 'Boundary Status', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                      DataColumn(label: Text(isTagalog ? 'Mga Aksyon' : 'Actions', style: TextStyle(fontWeight: FontWeight.bold, color: primaryAccent))),
-                    ],
-                    rows: farmers.map((farmer) {
-                      final farmerFarms = service.farms.where((f) => f.farmerId == farmer.id || f.farmerName == farmer.profileName).toList();
-                      final isMultiLotOwner = farmerFarms.length >= 2;
-                      final totalHa = farmerFarms.fold(0.0, (sum, f) => sum + f.landAreaHectares);
-
-                      final farm = farmerFarms.isNotEmpty
-                          ? farmerFarms.first
-                          : FarmRecord(
-                              id: 'AUTO_${farmer.id}',
-                              farmerId: farmer.id,
-                              farmerName: farmer.profileName,
-                              locationName: 'Sitio ${farmer.barangay}',
-                              latitude: 14.2790,
-                              longitude: 121.4550,
-                              landAreaHectares: 1.5,
-                              tenureStatus: 'Owner',
-                              cropType: 'Rice',
-                              barangay: farmer.barangay,
-                              soilType: 'Clay Loam',
-                            );
-
-                      final isUnmapped = farmerFarms.isEmpty || farmerFarms.any((f) => f.boundaryPoints.isEmpty);
-
-                      return DataRow(
-                        color: isUnmapped
-                            ? WidgetStateProperty.all(isDark ? const Color(0xFF312E81).withValues(alpha: 0.3) : const Color(0xFFFEF3C7))
-                            : null,
-                        cells: [
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: isMultiLotOwner ? const Color(0xFF7C3AED) : primaryAccent,
-                                  foregroundColor: Colors.white,
-                                  child: Text(farmer.profileName.isNotEmpty ? farmer.profileName[0] : 'F', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                ),
-                                const SizedBox(width: 8),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(farmer.profileName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
-                                        if (isMultiLotOwner) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                            decoration: BoxDecoration(color: const Color(0xFF7C3AED).withValues(alpha: 0.18), borderRadius: BorderRadius.circular(6)),
-                                            child: Text(
-                                              '🏡 Multi-Farm (${farmerFarms.length} Lots)',
-                                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF6D28D9)),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    Text('📞 ${farmer.contactNumber}', style: TextStyle(fontSize: 11, color: subtextColor)),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          DataCell(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text('Brgy. ${farmer.barangay}', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: textColor)),
-                                Text(farmer.organization, style: TextStyle(fontSize: 11, color: subtextColor)),
-                              ],
-                            ),
-                          ),
-                          DataCell(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  isMultiLotOwner ? farmerFarms.map((f) => f.cropType).toSet().join(', ') : farm.cropType,
-                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: const Color(0xFF16A34A)),
-                                ),
-                                Text(
-                                  isMultiLotOwner
-                                      ? 'Kabuuang Sukat: ${totalHa.toStringAsFixed(1)} ha (${farmerFarms.length} Lots)'
-                                      : '${farm.landAreaHectares} ha (${farm.tenureStatus})',
-                                  style: TextStyle(fontSize: 11, color: subtextColor),
-                                ),
-                              ],
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEFF6FF),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: const Color(0xFFBFDBFE)),
-                              ),
-                              child: Text(farm.soilType.isEmpty ? 'Clay Loam' : farm.soilType, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor)),
-                            ),
-                          ),
-                          DataCell(
-                            isUnmapped
-                                ? Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(color: const Color(0xFFF59E0B).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.warning_amber_rounded, size: 14, color: Color(0xFFD97706)),
-                                        const SizedBox(width: 4),
-                                        Text(isTagalog ? 'Kailangan i-plot' : 'Needs Boundary Plotting', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
-                                      ],
-                                    ),
-                                  )
-                                : Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(color: const Color(0xFF16A34A).withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8)),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF16A34A)),
-                                        const SizedBox(width: 4),
-                                        Text(isTagalog ? 'Na-plot na' : 'Mapped', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF16A34A))),
-                                      ],
-                                    ),
-                                  ),
-                          ),
-                          DataCell(
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0056B3),
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                              ),
-                              icon: const Icon(Icons.map_rounded, size: 16),
-                              label: Text(
-                                isTagalog ? '📍 Tingnan sa Mapa' : '📍 View Map',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-                              ),
-                              onPressed: () => _showFarmMapDetailModal(context, service, farmer, farmerFarms, isTagalog),
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ==========================================
-  // MODULE 3: INTERACTIVE MAP (MAPANG INTERAKTIBO)
-  // ==========================================
-  Widget _buildInteractiveMapView(
-    AccountService service,
-    bool isTagalog,
-    bool isDark,
-    Color cardBg,
-    Color textColor,
-    Color subtextColor,
-    Color cardBorder,
-    Color primaryAccent,
-  ) {
-    final List<FarmRecord> displayedFarms = [];
-    final mapMarkers = <Marker>[];
-    final activeFarmers = service.activeFarmers;
-    final activeFarms = service.activeFarms;
-
-    for (int index = 0; index < activeFarmers.length; index++) {
-      final farmer = activeFarmers[index];
-      final normBrgy = AccountService.normalizeBarangay(farmer.barangay);
-      final matchesBarangay = _selectedBarangayFilter == 'All' ||
-          normBrgy.toLowerCase() == AccountService.normalizeBarangay(_selectedBarangayFilter).toLowerCase();
-      final matchesOrg = _selectedAssociationFilter == 'All' ||
-          farmer.organization.trim().toLowerCase() == _selectedAssociationFilter.trim().toLowerCase();
-      final query = _searchQuery.toLowerCase();
-      final matchesQuery = query.isEmpty ||
-          farmer.profileName.toLowerCase().contains(query) ||
-          farmer.organization.toLowerCase().contains(query) ||
-          normBrgy.toLowerCase().contains(query);
-
-      if (!matchesBarangay || !matchesOrg || !matchesQuery) continue;
-
-      FarmRecord originalFarm = activeFarms.firstWhere(
-        (f) => f.farmerId == farmer.id || f.farmerName == farmer.profileName,
-        orElse: () => FarmRecord(
-          id: 'FARM_AUTO_${farmer.id}',
-          farmerId: farmer.id,
-          farmerName: farmer.profileName,
-          locationName: 'Sitio $normBrgy',
-          latitude: 14.2790,
-          longitude: 121.4550,
-          landAreaHectares: 2.0,
-          tenureStatus: 'Owner',
-          cropType: 'Rice',
-          barangay: normBrgy,
-          soilType: 'Clay Loam',
-        ),
-      );
-
-      displayedFarms.add(originalFarm);
-
-      if (_showRegisteredPins) {
-        mapMarkers.add(_buildFarmMarker(originalFarm, () {
-          LatLng center = LatLng(originalFarm.latitude, originalFarm.longitude);
-          if (originalFarm.boundaryPoints.length >= 3) {
-            center = calculatePolygonCentroid(originalFarm.boundaryPoints);
-          }
-          setState(() {
-            _mapCenter = center;
-            _mapZoom = 17.5;
-            _showMapSidePanel = false;
-          });
-        }));
-      }
-    }
-
-    final farmBoundaryPolygons = <Polygon>[];
-    for (final farm in activeFarms) {
-      if (farm.tenureStatus.toLowerCase().contains('hired')) continue;
-      List<LatLng> polyPoints = farm.boundaryPoints;
-      if (polyPoints.length < 3 && farm.latitude != 0 && farm.longitude != 0) {
-        final sideM = math.sqrt(farm.landAreaHectares * 10000);
-        final latOffset = (sideM / 2) / 111320.0;
-        final lonOffset = (sideM / 2) / (111320.0 * math.cos(farm.latitude * math.pi / 180.0));
-
-        polyPoints = [
-          LatLng(farm.latitude - latOffset, farm.longitude - lonOffset),
-          LatLng(farm.latitude - latOffset, farm.longitude + lonOffset),
-          LatLng(farm.latitude + latOffset, farm.longitude + lonOffset),
-          LatLng(farm.latitude + latOffset, farm.longitude - lonOffset),
-        ];
-      }
-
-      if (polyPoints.length >= 3) {
-        final cropLower = farm.cropType.toLowerCase();
-        Color polyColor;
-        Color borderColor;
-
-        if (cropLower.contains('rice') || cropLower.contains('palay')) {
-          polyColor = Color(0xFF15803D).withValues(alpha: 0.35);
-          borderColor = const Color(0xFF166534);
-        } else if (cropLower.contains('gulay') || cropLower.contains('veg')) {
-          polyColor = Color(0xFF0284C7).withValues(alpha: 0.35);
-          borderColor = const Color(0xFF0284C7);
-        } else if (cropLower.contains('prutas') || cropLower.contains('fruit')) {
-          polyColor = Color(0xFFD97706).withValues(alpha: 0.35);
-          borderColor = const Color(0xFFD97706);
-        } else {
-          polyColor = Color(0xFF0056B3).withValues(alpha: 0.35);
-          borderColor = const Color(0xFF0056B3);
-        }
-
-        farmBoundaryPolygons.add(
-          Polygon(
-            points: polyPoints,
-            color: polyColor,
-            borderColor: borderColor,
-            borderStrokeWidth: 3.5,
-          ),
-        );
-      }
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('GIS & WEATHER', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: primaryAccent)),
-                  const SizedBox(height: 2),
-                  Text(
-                    isTagalog ? 'Interaktibong Mapa ng mga Sakahan' : 'Interactive Farmland Map',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: textColor),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0F1E36) : const Color(0xFFE0F2FE),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: isDark ? const Color(0xFF1E3A8A) : const Color(0xFFBAE6FD)),
-              ),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: PagsanjanMapWidget(
-                        initialCenter: _mapCenter,
-                        initialZoom: _mapZoom,
-                        mapController: _techMapController,
-                        markers: mapMarkers,
-                        extraPolygons: farmBoundaryPolygons,
-                      ),
-                    ),
-                  ),
-
-                  Positioned(
-                    right: 16,
-                    top: 16,
-                    child: ElevatedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PagsanjanMapScreen(
-                            markers: mapMarkers,
-                            extraPolygons: farmBoundaryPolygons,
-                          ),
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryAccent,
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.fullscreen),
-                      label: Text(isTagalog ? 'Full Screen' : 'Full Screen'),
-                    ),
-                  ),
-
-                  if (!_showMapSidePanel)
-                    Positioned(
-                      left: 16,
-                      top: 16,
-                      child: FloatingActionButton.extended(
-                        heroTag: 'tech_show_map_panel_btn',
-                        backgroundColor: const Color(0xFF0056B3),
-                        foregroundColor: Colors.white,
-                        onPressed: () => setState(() => _showMapSidePanel = true),
-                        icon: const Icon(Icons.search_rounded),
-                        label: Text(isTagalog ? 'Maghanap at I-filter' : 'Search & Filter'),
-                      ),
-                    ),
-
-                  if (_showMapSidePanel)
-                    Positioned(
-                      left: 16,
-                      top: 16,
-                      bottom: 16,
-                      width: 320,
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: cardBorder),
-                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10)],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    isTagalog ? 'Mga Pin ng Rehistradong Sakahan' : 'Registered Farmland Pins',
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0056B3), fontSize: 12),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.chevron_left_rounded, color: Color(0xFF0056B3)),
-                                  tooltip: isTagalog ? 'I-hide ang Panel' : 'Hide Panel',
-                                  onPressed: () => setState(() => _showMapSidePanel = false),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  isTagalog ? 'Ipakita ang Pin' : 'Show Pins',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: subtextColor),
-                                ),
-                                const SizedBox(width: 4),
-                                Switch(
-                                  value: _showRegisteredPins,
-                                  activeThumbColor: const Color(0xFF0056B3),
-                                  onChanged: (val) => setState(() => _showRegisteredPins = val),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            TextField(
-                              onChanged: (val) => setState(() => _searchQuery = val),
-                              style: TextStyle(color: textColor, fontSize: 12),
-                              decoration: InputDecoration(
-                                hintText: isTagalog ? 'Maghanap ng sakahan...' : 'Search farm or farmer...',
-                                hintStyle: TextStyle(color: subtextColor, fontSize: 11),
-                                prefixIcon: Icon(Icons.search_rounded, color: subtextColor, size: 18),
-                                isDense: true,
-                                filled: true,
-                                fillColor: cardBg,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              initialValue: _selectedBarangayFilter,
-                              dropdownColor: cardBg,
-                              style: TextStyle(color: textColor, fontSize: 12),
-                              decoration: InputDecoration(
-                                labelText: isTagalog ? 'Filter Barangay (Auto-Zoom)' : 'Filter Barangay (Auto-Zoom)',
-                                labelStyle: TextStyle(color: subtextColor, fontSize: 11),
-                                isDense: true,
-                                filled: true,
-                                fillColor: cardBg,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              ),
-                              items: ['All', ...AccountService.pagsanjanBarangays].map((b) => DropdownMenuItem(value: b, child: Text(b, style: const TextStyle(fontSize: 12)))).toList(),
-                              onChanged: (val) {
-                                final brgy = val ?? 'All';
-                                setState(() {
-                                  _selectedBarangayFilter = brgy;
-                                  if (brgy == 'All') {
-                                    _mapCenter = const LatLng(14.2790, 121.4550);
-                                    _mapZoom = 13.5;
-                                  } else {
-                                    _mapCenter = _barangayCenterMap[brgy] ?? const LatLng(14.2790, 121.4550);
-                                    _mapZoom = 15.8;
-                                  }
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-
-                            DropdownButtonFormField<String>(
-                              isExpanded: true,
-                              initialValue: (['All', 'Not Associated', ...service.getUniqueOrganizations()].contains(_selectedAssociationFilter))
-                                  ? _selectedAssociationFilter
-                                  : 'All',
-                              dropdownColor: cardBg,
-                              style: TextStyle(color: textColor, fontSize: 12),
-                              decoration: InputDecoration(
-                                labelText: isTagalog ? 'Filter Asosasyon' : 'Filter Association',
-                                labelStyle: TextStyle(color: subtextColor, fontSize: 11),
-                                isDense: true,
-                                filled: true,
-                                fillColor: cardBg,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: cardBorder)),
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                              ),
-                              items: ['All', 'Not Associated', ...service.getUniqueOrganizations()].map((org) => DropdownMenuItem(
-                                value: org,
-                                child: Text(org, overflow: TextOverflow.ellipsis, maxLines: 1, style: const TextStyle(fontSize: 12)),
-                              )).toList(),
-                              onChanged: (val) => setState(() => _selectedAssociationFilter = val ?? 'All'),
-                            ),
-                            const SizedBox(height: 10),
-
-                            Expanded(
-                              child: displayedFarms.isEmpty
-                                  ? Center(
-                                child: Text(
-                                  isTagalog ? 'Walang sakahang nahanap' : 'No farms found',
-                                  style: TextStyle(fontSize: 12, color: subtextColor),
-                                ),
-                              )
-                                  : ListView.builder(
-                                itemCount: displayedFarms.length,
-                                itemBuilder: (context, index) {
-                                  final farm = displayedFarms[index];
-                                  return Card(
-                                    color: isDark ? const Color(0xFF1E2E4A) : Colors.white,
-                                    margin: const EdgeInsets.only(bottom: 8),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    child: ListTile(
-                                      leading: Container(
-                                        padding: const EdgeInsets.all(6),
-                                        decoration: const BoxDecoration(color: Color(0xFFDBEAFE), shape: BoxShape.circle),
-                                        child: const Icon(Icons.location_on_rounded, color: Color(0xFF0056B3), size: 18),
-                                      ),
-                                      title: Text(farm.farmerName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: textColor)),
-                                      subtitle: Text('${farm.cropType} • Brgy. ${farm.barangay}', style: TextStyle(color: subtextColor, fontSize: 11)),
-                                      onTap: () {
-                                        LatLng center = LatLng(farm.latitude, farm.longitude);
-                                        if (farm.boundaryPoints.length >= 3) {
-                                          center = calculatePolygonCentroid(farm.boundaryPoints);
-                                        }
-                                        setState(() {
-                                          _mapCenter = center;
-                                          _mapZoom = 17.5;
-                                          _showMapSidePanel = false;
-                                        });
-                                      },
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Marker _buildFarmMarker(FarmRecord farm, VoidCallback onTap) {
-    Color primaryBlue = const Color(0xFF0056B3);
-    IconData cropIcon = Icons.location_on_rounded;
-
-    final cropLower = farm.cropType.toLowerCase();
-    if (cropLower.contains('rice') || cropLower.contains('palay')) {
-      primaryBlue = const Color(0xFF1E3A8A);
-      cropIcon = Icons.grass_rounded;
-    } else if (cropLower.contains('gulay') || cropLower.contains('veg')) {
-      primaryBlue = const Color(0xFF0284C7);
-      cropIcon = Icons.eco_rounded;
-    } else if (cropLower.contains('prutas') || cropLower.contains('fruit')) {
-      primaryBlue = const Color(0xFF2563EB);
-      cropIcon = Icons.apple_rounded;
-    }
-
-    return Marker(
-      point: LatLng(farm.latitude, farm.longitude),
-      width: 44,
-      height: 48,
-      child: Tooltip(
-        message: 'Owner: ${farm.farmerName}\nCrop: ${farm.cropType} (${farm.landAreaHectares} ha)',
-        preferBelow: false,
-        decoration: BoxDecoration(color: const Color(0xFF0F172A), borderRadius: BorderRadius.circular(8)),
-        textStyle: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-        child: GestureDetector(
-          onTap: onTap,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [primaryBlue, primaryBlue.withValues(alpha: 0.85)],
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                  ),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
-                ),
-                child: Icon(cropIcon, color: Colors.white, size: 18),
-              ),
-              ClipPath(
-                clipper: _TriangleClipper(),
-                child: Container(width: 8, height: 6, color: primaryBlue),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ==========================================
-  // MODULE 4: CROP & DSS ADVISORY
-  // ==========================================
-  Widget _buildDssAdvisoryView(
-    AccountService service,
-    bool isTagalog,
-    bool isDark,
-    Color cardBg,
-    Color textColor,
-    Color subtextColor,
-    Color cardBorder,
-    Color primaryAccent,
-  ) {
-    final availableCrops = _getUniqueDatabaseCrops(service);
-    if (!availableCrops.contains(_dssSelectedCrop)) {
-      _dssSelectedCrop = availableCrops.first;
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('DECISION SUPPORT SYSTEM', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0056B3), letterSpacing: 1)),
-                  const SizedBox(height: 2),
-                  Text(
-                    isTagalog ? 'Payo sa Tanim at DSS Advisory' : 'Crop & DSS Advisory Engine',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: textColor),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
-          // DSS GENERATOR FORM CARD
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: cardBorder),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.psychology_rounded, color: Color(0xFF0056B3), size: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      isTagalog ? 'Gumawa ng Payo sa Tanim (Technician Advisory)' : 'Generate Technical Crop Recommendation',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: textColor),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _dssSelectedCrop,
-                        isExpanded: true,
-                        dropdownColor: cardBg,
-                        style: TextStyle(color: textColor, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: isTagalog ? 'Pananim mula sa Database' : 'Target Crop from Database',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: availableCrops.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                        onChanged: (val) => setState(() => _dssSelectedCrop = val ?? availableCrops.first),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: _dssSelectedStage,
-                        isExpanded: true,
-                        dropdownColor: cardBg,
-                        style: TextStyle(color: textColor, fontSize: 13),
-                        decoration: InputDecoration(
-                          labelText: isTagalog ? 'Yugto ng Tanim' : 'Growth Stage',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        items: ['Early Planting / Seedling', 'Vegetative Stage', 'Flowering / Tillering', 'Harvest-Ready']
-                            .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                            .toList(),
-                        onChanged: (val) => setState(() => _dssSelectedStage = val ?? 'Vegetative Stage'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // DYNAMIC DSS ADVISORY RESULT CARD
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.lightbulb_rounded, color: Colors.amber, size: 20),
-                          const SizedBox(width: 8),
-                          Text(
-                            'DSS Recommendation for $_dssSelectedCrop ($_dssSelectedStage):',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E3A8A)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _getDssRecommendationText(_dssSelectedCrop, _dssSelectedStage, isTagalog),
-                        style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white70 : const Color(0xFF1E293B), height: 1.4),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0056B3),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      service.addPost(
-                        'Technical Advisory: $_dssSelectedCrop',
-                        _getDssRecommendationText(_dssSelectedCrop, _dssSelectedStage, isTagalog),
-                        category: 'General Advisory',
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            isTagalog ? 'Naipost na ang Payo sa Tanim para sa lahat ng magsasaka!' : 'Technical advisory broadcasted to all farmers!',
-                          ),
-                          backgroundColor: const Color(0xFF0056B3),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.send_rounded, size: 18),
-                    label: Text(
-                      isTagalog ? 'I-broadcast ang Payong Ito sa Magsasaka' : 'Broadcast Advisory to Farmers',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _getDssRecommendationText(String crop, String stage, bool isTagalog) {
-    final lowerCrop = crop.toLowerCase();
-    if (lowerCrop.contains('rice') || lowerCrop.contains('palay')) {
-      if (stage.contains('Vegetative')) {
-        return isTagalog
-            ? '🌿 Pataba: Maglagay ng Nitrogen (Urea 46-0-0) sa sukat na 2-3 bags/ha. Panatilihin ang antas ng tubig sa 3-5 cm. Monitorin ang posibleng brown planthopper.'
-            : '🌿 Fertilizer: Apply Nitrogen (Urea 46-0-0) at 2-3 bags/ha. Maintain 3-5 cm shallow water level. Monitor for early stem borer and planthopper.';
-      } else {
-        return isTagalog
-            ? '🌾 Katamtamang patubig bago ang ani. Iwasan ang labis na abono para sa magandang timbang ng palay.'
-            : '🌾 Moderate irrigation prior to harvest. Avoid excessive nitrogen to ensure proper grain filling.';
-      }
-    } else if (lowerCrop.contains('talong') || lowerCrop.contains('eggplant')) {
-      return isTagalog
-          ? '🍆 Abono: Complete (14-14-14) tuwing 14 araw. Mag-spray ng organic neem-based extract laban sa fruit and shoot borer.'
-          : '🍆 Fertilizer: Apply Complete (14-14-14) every 14 days. Apply botanical pesticides to manage fruit & shoot borer.';
-    } else {
-      return isTagalog
-          ? '🌱 Panatilihin ang sapat na drainage at basang lupa para sa $crop. Maglagay ng organic compost o complete fertilizer.'
-          : '🌱 Ensure adequate soil drainage and moisture for $crop. Apply organic compost or complete fertilizer.';
-    }
-  }
-
-  Widget _buildStatCard({
-    required String title,
-    required String value,
-    required IconData icon,
-    required Color color,
-    required Color cardBg,
-    required Color textColor,
-    required Color cardBorder,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cardBorder),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: color.withValues(alpha: 0.15),
-            foregroundColor: color,
-            radius: 20,
-            child: Icon(icon, size: 22),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
-              Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: textColor)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-=======
->>>>>>> origin/nhiel4
 }

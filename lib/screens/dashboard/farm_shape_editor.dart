@@ -7,6 +7,7 @@ import '../../main.dart';
 import '../../models/farm_store.dart';
 import '../../models/farmer.dart';
 import '../../models/pagsanjan_boundary.dart';
+import '../../providers/dashboard_provider.dart';
 import '../../services/account_service.dart';
 import '../../widgets/farm_polygon_map.dart';
 import '../../widgets/field_background.dart';
@@ -26,31 +27,50 @@ class _FarmShapeEditorState extends State<FarmShapeEditor> {
   @override
   Widget build(BuildContext context) {
     final accountService = Provider.of<AccountService>(context);
-    final farmerUsername = accountService.activeUserName.trim().toLowerCase();
+    final dashboardP = Provider.of<DashboardProvider>(context, listen: false);
+    final dynamic s = accountService;
 
-    final farmer = accountService.farmers.firstWhere(
-      (f) => f.username.trim().toLowerCase() == farmerUsername ||
-             f.profileName.trim().toLowerCase() == farmerUsername,
-      orElse: () => Farmer(id: '', username: farmerUsername, password: '', profileName: farmerUsername, barangay: 'Biñan'),
+    final String currentUsername = (dashboardP.currentUsername ?? s.activeUserName.toString()).trim().toLowerCase();
+    final String profileName = (dashboardP.profile?.name ?? '').trim().toLowerCase();
+
+    final List<Farmer> allFarmers = (s.farmers as List<dynamic>).cast<Farmer>();
+    final farmer = allFarmers.firstWhere(
+      (f) => f.username.trim().toLowerCase() == currentUsername ||
+             f.profileName.trim().toLowerCase() == currentUsername ||
+             (profileName.isNotEmpty && f.profileName.trim().toLowerCase() == profileName) ||
+             (f.contactNumber.isNotEmpty && f.contactNumber == currentUsername),
+      orElse: () => Farmer(id: '', username: currentUsername, password: '', profileName: profileName.isNotEmpty ? profileName : currentUsername, barangay: 'Biñan'),
     );
 
-    final dynamic supabaseFarm = accountService.farms.cast<dynamic>().firstWhere(
+    final List<dynamic> allFarms = (s.farms as List<dynamic>);
+    final dynamic supabaseFarm = allFarms.cast<dynamic>().firstWhere(
       (f) => f != null && (
         f.farmerId == farmer.id ||
-        (f.farmerName != null && f.farmerName.trim().isNotEmpty && f.farmerName.trim().toLowerCase() == farmer.profileName.trim().toLowerCase()) ||
-        (f.farmerName != null && f.farmerName.trim().isNotEmpty && f.farmerName.trim().toLowerCase() == farmer.username.trim().toLowerCase())
+        (f.farmerName != null && f.farmerName.toString().trim().isNotEmpty && f.farmerName.toString().trim().toLowerCase() == farmer.profileName.trim().toLowerCase()) ||
+        (f.farmerName != null && f.farmerName.toString().trim().isNotEmpty && f.farmerName.toString().trim().toLowerCase() == currentUsername) ||
+        (profileName.isNotEmpty && f.farmerName != null && f.farmerName.toString().trim().toLowerCase() == profileName)
       ),
       orElse: () => null,
     );
 
     List<LatLng> registeredLandBoundary = [];
     if (supabaseFarm != null && supabaseFarm.boundaryPoints != null) {
-      try {
-        final List<dynamic> pts = supabaseFarm.boundaryPoints as List<dynamic>;
-        registeredLandBoundary = pts.cast<LatLng>().toList();
-      } catch (_) {
-        if (supabaseFarm.boundaryPoints is List<LatLng>) {
-          registeredLandBoundary = supabaseFarm.boundaryPoints as List<LatLng>;
+      if (supabaseFarm.boundaryPoints is List<LatLng>) {
+        registeredLandBoundary = List<LatLng>.from(supabaseFarm.boundaryPoints as List<LatLng>);
+      } else if (supabaseFarm.boundaryPoints is List) {
+        try {
+          final List<dynamic> pts = supabaseFarm.boundaryPoints as List<dynamic>;
+          for (final pt in pts) {
+            if (pt is LatLng) {
+              registeredLandBoundary.add(pt);
+            } else if (pt is Map) {
+              final lat = (pt['lat'] as num?)?.toDouble();
+              final lng = (pt['lng'] as num?)?.toDouble() ?? (pt['lon'] as num?)?.toDouble();
+              if (lat != null && lng != null) registeredLandBoundary.add(LatLng(lat, lng));
+            }
+          }
+        } catch (e) {
+          debugPrint('Error parsing boundary points in FarmShapeEditor: $e');
         }
       }
     }

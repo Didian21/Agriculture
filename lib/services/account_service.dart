@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../core/crop_data.dart';
 import '../models/farmer.dart';
 import 'supabase_service.dart';
 
@@ -18,6 +17,8 @@ class AccountService extends ChangeNotifier {
   RealtimeChannel? _technicianVisitsRealtimeChannel;
   RealtimeChannel? _farmsRealtimeChannel;
   RealtimeChannel? _farmersRealtimeChannel;
+  RealtimeChannel? _cropRecommendationsRealtimeChannel;
+  RealtimeChannel? _farmerPlantingsRealtimeChannel;
 
   AccountService() {
     loadFromSupabase();
@@ -130,7 +131,33 @@ class AccountService extends ChangeNotifier {
           )
           .subscribe();
 
-      debugPrint('Subscribed to Supabase Realtime channels for all tables including announcements');
+      _cropRecommendationsRealtimeChannel = SupabaseService.client
+          .channel('public:technician_crop_recommendations')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'technician_crop_recommendations',
+            callback: (payload) {
+              debugPrint('Supabase Realtime event received for technician_crop_recommendations: ${payload.eventType}');
+              loadFromSupabase(silent: true);
+            },
+          )
+          .subscribe();
+
+      _farmerPlantingsRealtimeChannel = SupabaseService.client
+          .channel('public:farmer_plantings')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'farmer_plantings',
+            callback: (payload) {
+              debugPrint('Supabase Realtime event received for farmer_plantings: ${payload.eventType}');
+              loadFromSupabase(silent: true);
+            },
+          )
+          .subscribe();
+
+      debugPrint('Subscribed to Supabase Realtime channels for all tables including farmer_plantings');
     } catch (e) {
       debugPrint('Realtime subscription error: $e');
     }
@@ -146,6 +173,8 @@ class AccountService extends ChangeNotifier {
     _technicianVisitsRealtimeChannel?.unsubscribe();
     _farmsRealtimeChannel?.unsubscribe();
     _farmersRealtimeChannel?.unsubscribe();
+    _cropRecommendationsRealtimeChannel?.unsubscribe();
+    _farmerPlantingsRealtimeChannel?.unsubscribe();
     super.dispose();
   }
 
@@ -209,6 +238,13 @@ class AccountService extends ChangeNotifier {
             barangay: row['barangay'] ?? 'Biñan',
             boundaryPoints: boundaryPts,
             soilType: row['soil_type'] ?? '',
+            fertilizerAdvice: row['fertilizer_advice'] ?? '',
+            irrigationAdvice: row['irrigation_advice'] ?? '',
+            pestAdvice: row['pest_advice'] ?? '',
+            technicianNotes: row['technician_notes'] ?? '',
+            recommendedCrops: row['recommended_crops'] ?? '',
+            seasonSuitability: row['season_suitability'] ?? '',
+            soilPh: row['soil_ph'] ?? '',
           ));
         }
       }
@@ -237,24 +273,22 @@ class AccountService extends ChangeNotifier {
         }
       }
 
+      _posts.clear();
       final postsRes = await SupabaseService.client.from('announcements').select().order('created_at', ascending: false);
-      if (postsRes.isNotEmpty) {
-        _posts.clear();
-        for (var row in postsRes) {
-          final target = row['target_org']?.toString() ?? row['target_association']?.toString() ?? 'All';
-          _posts.add({
-            'id': row['id']?.toString() ?? '',
-            'title': row['title']?.toString() ?? '',
-            'content': row['content']?.toString() ?? '',
-            'category': row['category']?.toString() ?? 'General Advisory',
-            'scheduleTime': row['schedule_time']?.toString() ?? 'Immediate',
-            'eventDate': row['event_date']?.toString() ?? '',
-            'date': row['date']?.toString() ?? '',
-            'targetOrg': target,
-            'targetAssociation': target,
-            'status': row['status']?.toString() ?? 'Published',
-          });
-        }
+      for (var row in postsRes) {
+        final target = row['target_org']?.toString() ?? row['target_association']?.toString() ?? 'All';
+        _posts.add({
+          'id': row['id']?.toString() ?? '',
+          'title': row['title']?.toString() ?? '',
+          'content': row['content']?.toString() ?? '',
+          'category': row['category']?.toString() ?? 'General Advisory',
+          'scheduleTime': row['schedule_time']?.toString() ?? 'Immediate',
+          'eventDate': row['event_date']?.toString() ?? '',
+          'date': row['date']?.toString() ?? '',
+          'targetOrg': target,
+          'targetAssociation': target,
+          'status': row['status']?.toString() ?? 'Published',
+        });
       }
 
       final logsRes = await SupabaseService.client.from('activity_logs').select().order('timestamp', ascending: false);
@@ -325,6 +359,71 @@ class AccountService extends ChangeNotifier {
             createdAt: row['created_at'] != null ? DateTime.parse(row['created_at'].toString()) : DateTime.now(),
           ));
         }
+      }
+
+      final recsRes = await SupabaseService.client.from('technician_crop_recommendations').select().order('created_at', ascending: false);
+      if (recsRes.isNotEmpty) {
+        _cropRecommendations.clear();
+        for (var row in recsRes) {
+          List<LatLng> boundaryPts = [];
+          if (row['boundary_points'] != null) {
+            try {
+              final raw = row['boundary_points'];
+              final List<dynamic> parsed = raw is String ? json.decode(raw) : (raw as List);
+              for (final pt in parsed) {
+                if (pt is Map) {
+                  final lat = (pt['lat'] as num?)?.toDouble();
+                  final lng = (pt['lng'] as num?)?.toDouble() ?? (pt['lon'] as num?)?.toDouble();
+                  if (lat != null && lng != null) boundaryPts.add(LatLng(lat, lng));
+                }
+              }
+            } catch (e) {
+              debugPrint('Error parsing boundary_points for crop recommendation ${row['id']}: $e');
+            }
+          }
+
+          List<String> crops = [];
+          if (row['suggested_crops'] != null) {
+            try {
+              final rawC = row['suggested_crops'];
+              final List<dynamic> parsedC = rawC is String ? json.decode(rawC) : (rawC as List);
+              crops = parsedC.map((c) => c.toString()).toList();
+            } catch (_) {}
+          }
+
+          _cropRecommendations.add(TechnicianCropRecommendation(
+            id: row['id']?.toString() ?? '',
+            technicianName: row['technician_name']?.toString() ?? 'MAO Technician',
+            zoneName: row['zone_name']?.toString() ?? 'Special Zone',
+            barangay: row['barangay']?.toString() ?? 'Biñan',
+            suggestedCrops: crops,
+            soilType: row['soil_type']?.toString() ?? 'Clay Loam',
+            targetPh: row['target_ph']?.toString() ?? '6.0 - 6.8',
+            recommendedFertilizer: row['recommended_fertilizer']?.toString() ?? 'Urea (46-0-0) 2-3 bags/ha',
+            irrigationAdvice: row['irrigation_advice']?.toString() ?? 'Maintain 3-5 cm shallow water level',
+            pestWarnings: row['pest_warnings']?.toString() ?? 'Monitor for Stem Borer & Planthopper',
+            seasonalNotes: row['seasonal_notes']?.toString() ?? 'Highly recommended for 2nd cropping season',
+            boundaryPoints: boundaryPts,
+            createdAt: row['created_at'] != null ? DateTime.parse(row['created_at'].toString()) : DateTime.now(),
+          ));
+        }
+      }
+
+      _farmerPlantings.clear();
+      final plantingsRes = await SupabaseService.client.from('farmer_plantings').select().order('created_at', ascending: false);
+      for (var row in plantingsRes) {
+        _farmerPlantings.add({
+          'id': row['id']?.toString() ?? '',
+          'farmer_id': row['farmer_id']?.toString() ?? '',
+          'farmer_name': row['farmer_name']?.toString() ?? '',
+          'crop': row['crop']?.toString() ?? 'Rice',
+          'hectares': (row['hectares'] as num?)?.toDouble() ?? 1.0,
+          'planted_on': row['planted_on']?.toString() ?? '',
+          'last_yield_kg': (row['last_yield_kg'] as num?)?.toDouble() ?? 0.0,
+          'cost_php': (row['cost_php'] as num?)?.toDouble() ?? 0.0,
+          'barangay': row['barangay']?.toString() ?? 'Biñan',
+          'created_at': row['created_at']?.toString() ?? '',
+        });
       }
 
       notifyListeners();
@@ -1412,6 +1511,13 @@ class AccountService extends ChangeNotifier {
     required double longitude,
     List<LatLng> boundaryPoints = const [],
     String soilType = '',
+    String fertilizerAdvice = '',
+    String irrigationAdvice = '',
+    String pestAdvice = '',
+    String technicianNotes = '',
+    String recommendedCrops = '',
+    String seasonSuitability = '',
+    String soilPh = '',
   }) async {
     final normBrgy = normalizeBarangay(barangay);
     final index = _farms.indexWhere((f) => f.id == id);
@@ -1424,6 +1530,13 @@ class AccountService extends ChangeNotifier {
       _farms[index].latitude = latitude;
       _farms[index].longitude = longitude;
       _farms[index].soilType = soilType;
+      _farms[index].fertilizerAdvice = fertilizerAdvice;
+      _farms[index].irrigationAdvice = irrigationAdvice;
+      _farms[index].pestAdvice = pestAdvice;
+      _farms[index].technicianNotes = technicianNotes;
+      _farms[index].recommendedCrops = recommendedCrops;
+      _farms[index].seasonSuitability = seasonSuitability;
+      _farms[index].soilPh = soilPh;
       if (boundaryPoints.isNotEmpty) {
         _farms[index].boundaryPoints = boundaryPoints;
       }
@@ -1464,6 +1577,13 @@ class AccountService extends ChangeNotifier {
         'longitude': longitude,
         'boundary_points': boundaryJson,
         'soil_type': soilType,
+        'fertilizer_advice': fertilizerAdvice,
+        'irrigation_advice': irrigationAdvice,
+        'pest_advice': pestAdvice,
+        'technician_notes': technicianNotes,
+        'recommended_crops': recommendedCrops,
+        'season_suitability': seasonSuitability,
+        'soil_ph': soilPh,
       }).eq('id', id);
       debugPrint('Successfully updated farm record in Supabase: $id');
     } catch (e) {
@@ -1476,28 +1596,38 @@ class AccountService extends ChangeNotifier {
     required String crop,
     required double hectares,
     required DateTime plantedOn,
+    double? lastYieldKg,
+    double? costPhp,
+    String? customId,
   }) async {
     try {
       final farmer = _farmers.firstWhere(
-        (f) => f.username.toLowerCase() == farmerUsername.trim().toLowerCase() || f.contactNumber == farmerUsername,
-        orElse: () => _farmers.isNotEmpty ? _farmers.first : Farmer(id: 'FARMER_GEN', username: farmerUsername, password: '', profileName: 'Farmer', barangay: 'Biñan'),
+        (f) => f.username.trim().toLowerCase() == farmerUsername.trim().toLowerCase() ||
+               f.profileName.trim().toLowerCase() == farmerUsername.trim().toLowerCase() ||
+               f.contactNumber == farmerUsername,
+        orElse: () => _farmers.isNotEmpty
+            ? _farmers.first
+            : Farmer(id: 'FARMER_GEN', username: farmerUsername, password: '', profileName: farmerUsername, barangay: 'Biñan'),
       );
 
-      final plantingId = 'PL_${DateTime.now().millisecondsSinceEpoch}';
+      final plantingId = customId ?? 'PL_${DateTime.now().millisecondsSinceEpoch}';
 
-      await SupabaseService.client.from('farmer_plantings').insert({
+      await SupabaseService.client.from('farmer_plantings').upsert({
         'id': plantingId,
         'farmer_id': farmer.id,
         'farmer_name': farmer.profileName,
         'crop': crop,
         'hectares': hectares,
-        'planted_on': plantedOn.toIso8601String(),
-        'barangay': farmer.barangay,
+        'planted_on': plantedOn.toUtc().toIso8601String(),
+        'last_yield_kg': lastYieldKg,
+        'cost_php': costPhp,
+        'barangay': farmer.barangay.isNotEmpty ? farmer.barangay : 'Biñan',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
       });
       debugPrint('Successfully saved planting to Supabase farmer_plantings: $crop ($hectares ha) for ${farmer.profileName}');
 
       final farm = _farms.firstWhere(
-        (f) => f.farmerId == farmer.id || f.farmerName == farmer.profileName,
+        (f) => f.farmerId == farmer.id || f.farmerName.trim().toLowerCase() == farmer.profileName.trim().toLowerCase(),
         orElse: () => FarmRecord(id: '', farmerId: farmer.id, farmerName: farmer.profileName, locationName: 'Sitio ${farmer.barangay}', latitude: 14.2790, longitude: 121.4550, landAreaHectares: hectares, tenureStatus: 'Owner', cropType: crop, barangay: farmer.barangay),
       );
 
@@ -1682,16 +1812,16 @@ class AccountService extends ChangeNotifier {
         // EXACT MATCH FOR USER'S SUPABASE SCHEMA WITH UPLOADED_BY:
         fullBatch.add({
           'year': year,
-          if (assoc != null) 'association_name': assoc,
+          'association_name': ?assoc,
           'crop_name': cropName,
-          if (cropVar != null) 'crop_variety': cropVar,
-          if (cropType != null) 'crop_type': cropType,
-          if (season != null) 'season': season,
-          if (plantDateStr != null) 'planting_date': plantDateStr,
-          if (firstHarvestStr != null) 'first_harvest_date': firstHarvestStr,
-          if (lastHarvestStr != null) 'last_harvest_date': lastHarvestStr,
-          if (freqStr != null) 'harvest_frequency': freqStr,
-          if (durVal != null) 'harvest_duration_months': durVal,
+          'crop_variety': ?cropVar,
+          'crop_type': ?cropType,
+          'season': ?season,
+          'planting_date': ?plantDateStr,
+          'first_harvest_date': ?firstHarvestStr,
+          'last_harvest_date': ?lastHarvestStr,
+          'harvest_frequency': ?freqStr,
+          'harvest_duration_months': ?durVal,
           'harvest_volume_pieces': volPcs,
           'farmgate_price_php': pricePhp,
           'estimated_gross_value_php': grossPhp,
@@ -2011,6 +2141,70 @@ class AccountService extends ChangeNotifier {
       }).eq('id', visitId);
     } catch (e) {
       debugPrint('Supabase update error (technician_visits): $e');
+    }
+  }
+
+  // 5. TECHNICIAN CROP RECOMMENDATIONS / DSS ZONES
+  final List<TechnicianCropRecommendation> _cropRecommendations = [];
+  List<TechnicianCropRecommendation> get cropRecommendations => List.unmodifiable(_cropRecommendations);
+
+  Future<void> saveTechnicianCropRecommendation(TechnicianCropRecommendation rec) async {
+    final idx = _cropRecommendations.indexWhere((r) => r.id == rec.id);
+    if (idx != -1) {
+      _cropRecommendations[idx] = rec;
+    } else {
+      _cropRecommendations.insert(0, rec);
+    }
+    notifyListeners();
+
+    try {
+      final boundaryJson = json.encode(rec.boundaryPoints.map((p) => {'lat': p.latitude, 'lng': p.longitude}).toList());
+      final cropsJson = json.encode(rec.suggestedCrops);
+
+      await SupabaseService.client.from('technician_crop_recommendations').upsert({
+        'id': rec.id,
+        'technician_name': rec.technicianName.isEmpty ? activeUserName : rec.technicianName,
+        'zone_name': rec.zoneName,
+        'barangay': rec.barangay,
+        'suggested_crops': cropsJson,
+        'soil_type': rec.soilType,
+        'target_ph': rec.targetPh,
+        'recommended_fertilizer': rec.recommendedFertilizer,
+        'irrigation_advice': rec.irrigationAdvice,
+        'pest_warnings': rec.pestWarnings,
+        'seasonal_notes': rec.seasonalNotes,
+        'boundary_points': boundaryJson,
+        'created_at': rec.createdAt.toUtc().toIso8601String(),
+      });
+      debugPrint('Successfully saved technician_crop_recommendations to Supabase: ${rec.id}');
+    } catch (e) {
+      debugPrint('Supabase upsert error (technician_crop_recommendations): $e');
+    }
+  }
+
+  Future<void> deleteTechnicianCropRecommendation(String id) async {
+    _cropRecommendations.removeWhere((r) => r.id == id);
+    notifyListeners();
+    try {
+      await SupabaseService.client.from('technician_crop_recommendations').delete().eq('id', id);
+      debugPrint('Successfully deleted technician_crop_recommendations from Supabase: $id');
+    } catch (e) {
+      debugPrint('Supabase delete error (technician_crop_recommendations): $e');
+    }
+  }
+
+  // 6. FARMER PLANTINGS RECORDS (public.farmer_plantings)
+  final List<Map<String, dynamic>> _farmerPlantings = [];
+  List<Map<String, dynamic>> get farmerPlantings => List.unmodifiable(_farmerPlantings);
+
+  Future<void> deleteFarmerPlantingRecord(String id) async {
+    _farmerPlantings.removeWhere((p) => p['id'] == id);
+    notifyListeners();
+    try {
+      await SupabaseService.client.from('farmer_plantings').delete().eq('id', id);
+      debugPrint('Successfully deleted farmer_plantings record from Supabase: $id');
+    } catch (e) {
+      debugPrint('Supabase delete error (farmer_plantings): $e');
     }
   }
 }

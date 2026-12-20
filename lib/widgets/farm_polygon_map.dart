@@ -3,13 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:provider/provider.dart';
 
 import '../core/tr.dart';
 import '../main.dart';
 import '../models/farm_record.dart';
 import '../models/pagsanjan_boundary.dart';
-import '../services/account_service.dart';
 
 /// Mapa ng sariling bukid (satellite) na pwedeng i-zoom at i-edit.
 /// Edit mode: pindutin ang mapa para magdagdag ng sulok, hilahin ang puting bilog para ilipat,
@@ -283,16 +281,14 @@ class _FarmPolygonMapState extends State<FarmPolygonMap> {
                       borderStrokeWidth: 3.5,
                     ),
                 ]),
-              // OFFICIAL REGISTERED LAND BOUNDARY FROM SUPABASE (PERMANENT FARM LAND)
+              // OFFICIAL REGISTERED LAND BOUNDARY FROM SUPABASE (PERMANENT FARM LAND SET BY MAO)
               if (widget.outerLandBoundary.length >= 3)
                 PolygonLayer(polygons: [
                   Polygon(
                     points: widget.outerLandBoundary,
-                    color: _editing
-                        ? const Color(0xFF0056B3).withValues(alpha: 0.12)
-                        : const Color(0xFF166534).withValues(alpha: 0.22),
-                    borderColor: _editing ? const Color(0xFF0056B3) : const Color(0xFF166534),
-                    borderStrokeWidth: 3.5,
+                    color: const Color(0xFFFACC15).withValues(alpha: 0.15),
+                    borderColor: const Color(0xFFFACC15),
+                    borderStrokeWidth: 4.0,
                   ),
                 ]),
               // PLANTING SUB-PLOT POLYGON (DRAWN IN DSS FOR THIS SPECIFIC CROP)
@@ -320,24 +316,24 @@ class _FarmPolygonMapState extends State<FarmPolygonMap> {
             child: _editing
                 ? _Banner(
               text: _isOutsideOuterBoundary
-                  ? tr(context, '⚠️ LUMAGPAS SA BOUNDARY!', '⚠️ EXCEEDS LAND BOUNDARY!')
+                  ? tr(context, '⚠️ LUMAGPAS SA REHISTRADONG BOUNDARY!', '⚠️ EXCEEDS REGISTERED LAND BOUNDARY!')
                   : _draft.isEmpty
-                  ? tr(context, 'Iguhit ang Taniman', 'Draw Crop Area')
-                  : tr(context, 'Hugis: ${area.toStringAsFixed(2)} ha', 'Shape: ${area.toStringAsFixed(2)} ha'),
+                  ? tr(context, 'Iguhit ang Pwesto ng Taniman', 'Draw Planting Plot Location')
+                  : tr(context, 'Sukat ng Taniman: ${area.toStringAsFixed(2)} ha', 'Crop Plot Area: ${area.toStringAsFixed(2)} ha'),
               hint: _isOutsideOuterBoundary
-                  ? tr(context, 'Ang iginuhit na taniman ay lumalagpas sa rehistradong boundary ng iyong lupa!',
-                      'This crop boundary extends beyond your registered outer land boundary!')
+                  ? tr(context, 'Ang iginuhit na pwesto ng taniman ay lumalagpas sa rehistradong boundary ng iyong lupa sa public.farms! Hindi puwedeng i-save.',
+                      'This planting plot extends beyond your registered farm land boundary in public.farms! Cannot be saved.')
                   : _draft.isEmpty
-                  ? tr(context, 'Pindutin ang mapa sa loob ng iyong boundary para maglagay ng sulok ng iyong taniman.',
-                      'Tap the map inside your outer boundary to place corners for your crop area.')
+                  ? tr(context, 'Pindutin ang mapa sa LOOB ng kulay dilaw na rehistradong boundary ng iyong lupa para iguhit ang pwesto ng tataniman.',
+                      'Tap the map INSIDE the yellow registered farmland boundary to draw where you plan to plant.')
                   : tr(context, 'Pindutin ang mapa = dagdag sulok · Hilahin = ilipat · Pindutin nang matagal = alisin',
                       'Tap map = add corner · Drag = move · Long-press = remove'),
             )
                 : _Legend(
               items: [
                 if (widget.outerLandBoundary.length >= 3)
-                  (tr(context, 'Rehistradong Lupa (Supabase)', 'Outer Land Boundary'), const Color(0xFF0056B3), false),
-                (tr(context, 'Aking Taniman', 'My Crop Area'), AppColors.leaf, false),
+                  (tr(context, 'Rehistradong Lupa (public.farms)', 'Registered Farmland Boundary'), const Color(0xFFFACC15), false),
+                (tr(context, 'Pwesto ng Taniman (public.farmer_plantings)', 'Planting Plot Location'), const Color(0xFF0284C7), false),
               ],
             ),
           ),

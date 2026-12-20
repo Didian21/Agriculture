@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/crop_data.dart';
-import '../../../core/crop_l10n.dart';
 import '../../../core/crop_names.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../main.dart';

@@ -201,7 +201,7 @@ class _PriceCard extends StatelessWidget {
                     tween: Tween(begin: i.currentPrice, end: i.predictedPrice),
                     duration: const Duration(milliseconds: 900),
                     curve: Curves.easeOutCubic,
-                    builder: (_, v, __) => FittedBox(
+                    builder: (_, v, _) => FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text('₱${v.toStringAsFixed(2)}', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: color)),

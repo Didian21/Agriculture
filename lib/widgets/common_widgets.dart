@@ -159,7 +159,7 @@ class CountUp extends StatelessWidget {
       tween: Tween(begin: 0, end: value),
       duration: const Duration(milliseconds: 900),
       curve: Curves.easeOutCubic,
-      builder: (_, v, __) => Text('$prefix${v.toStringAsFixed(decimals)}$suffix', style: style),
+      builder: (_, v, _) => Text('$prefix${v.toStringAsFixed(decimals)}$suffix', style: style),
     );
   }
 }
@@ -302,7 +302,7 @@ class _SkeletonBoxState extends State<SkeletonBox> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: _c,
-      builder: (_, __) => Container(
+      builder: (_, _) => Container(
         height: widget.height,
         width: widget.width,
         decoration: BoxDecoration(
