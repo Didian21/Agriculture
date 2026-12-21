@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/dss_catalog.dart';
+import '../services/supabase_service.dart';
 import 'farm_record.dart';
 
 /// Isang tanim ng farmer (pananim, lupa, lawak, petsa) mula sa DSS. Maaaring higit sa isa ang tanim ng farmer.
@@ -199,6 +200,12 @@ class FarmStore extends ChangeNotifier {
     if (_activeId == id) _activeId = _profiles.isEmpty ? null : _profiles.first.id;
     notifyListeners();
     await _persist();
+    try {
+      await SupabaseService.client.from('farmer_plantings').delete().eq('id', id);
+      debugPrint('Successfully deleted crop profile from Supabase farmer_plantings: $id');
+    } catch (e) {
+      debugPrint('Supabase delete crop error in FarmStore: $e');
+    }
   }
 
   Future<void> setActive(String id) async {
@@ -232,5 +239,135 @@ class FarmStore extends ChangeNotifier {
       final sp = await SharedPreferences.getInstance();
       await sp.remove(_shapeKey);
     } catch (_) {}
+  }
+
+  static String matchCropId(String input) {
+    final lower = input.trim().toLowerCase();
+    for (final c in kDssCrops) {
+      if (c.id.toLowerCase() == lower ||
+          c.nameTl.toLowerCase() == lower ||
+          c.nameEn.toLowerCase() == lower ||
+          lower.contains(c.id.toLowerCase()) ||
+          lower.contains(c.nameTl.toLowerCase()) ||
+          lower.contains(c.nameEn.toLowerCase())) {
+        return c.id;
+      }
+    }
+    if (lower.contains('palay') || lower.contains('rice')) return 'Rice';
+    if (lower.contains('talong') || lower.contains('eggplant')) return 'Eggplant';
+    if (lower.contains('kamatis') || lower.contains('tomato')) return 'Tomato';
+    if (lower.contains('mais') || lower.contains('corn')) return 'Corn';
+    if (lower.contains('sili') || lower.contains('pepper')) return 'Pepper';
+    if (lower.contains('kalabasa') || lower.contains('squash')) return 'Squash';
+    if (lower.contains('saging') || lower.contains('banana')) return 'Banana';
+    if (lower.contains('niyog') || lower.contains('coconut')) return 'Coconut';
+    if (lower.contains('ampalaya') || lower.contains('bitter')) return 'BitterGourd';
+    if (lower.contains('pechay')) return 'Pechay';
+    if (lower.contains('sitaw') || lower.contains('bean')) return 'Sitaw';
+    return 'Rice';
+  }
+
+  Future<void> syncWithSupabase({
+    required String username,
+    required String phoneNumber,
+  }) async {
+    final userKey = username.trim().toLowerCase();
+    final phoneKey = phoneNumber.trim().replaceAll(RegExp(r'\D'), '');
+
+    if (userKey.isEmpty && phoneKey.isEmpty) return;
+
+    try {
+      final farmersRes = await SupabaseService.client.from('farmers').select();
+      String? farmerId;
+      String? farmerName;
+
+      for (final f in farmersRes) {
+        final u = (f['username'] ?? '').toString().trim().toLowerCase();
+        final p = (f['contact_number'] ?? '').toString().trim().replaceAll(RegExp(r'\D'), '');
+
+        if ((userKey.isNotEmpty && u == userKey) ||
+            (phoneKey.isNotEmpty && p.isNotEmpty && (p == phoneKey || p.endsWith(phoneKey)))) {
+          farmerId = f['id']?.toString();
+          farmerName = f['profile_name']?.toString();
+          break;
+        }
+      }
+
+      final plantingsRes = await SupabaseService.client.from('farmer_plantings').select();
+      final List<FarmProfile> remoteProfiles = [];
+
+      for (final row in plantingsRes) {
+        final rowFarmerId = row['farmer_id']?.toString() ?? '';
+        final rowFarmerName = (row['farmer_name'] ?? '').toString().trim().toLowerCase();
+
+        final matchesFarmerId = farmerId != null && rowFarmerId == farmerId;
+        final matchesFarmerName = farmerName != null && rowFarmerName == farmerName.trim().toLowerCase();
+        final matchesUsername = userKey.isNotEmpty && rowFarmerName == userKey;
+
+        if (matchesFarmerId || matchesFarmerName || matchesUsername) {
+          final String rawCrop = row['crop']?.toString() ?? 'Rice';
+          final double areaHa = (row['hectares'] as num?)?.toDouble() ?? 1.0;
+          final DateTime plantedOn = row['planted_on'] != null
+              ? DateTime.tryParse(row['planted_on'].toString()) ?? DateTime.now()
+              : DateTime.now();
+
+          final cropId = matchCropId(rawCrop);
+
+          remoteProfiles.add(
+            FarmProfile(
+              id: row['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString(),
+              crop: cropId,
+              soil: SoilType.clayLoam,
+              areaHa: areaHa,
+              plantedOn: plantedOn,
+            ),
+          );
+        }
+      }
+
+      final farmsRes = await SupabaseService.client.from('farms').select();
+      for (final row in farmsRes) {
+        final rowFarmerId = row['farmer_id']?.toString() ?? '';
+        final rowFarmerName = (row['farmer_name'] ?? '').toString().trim().toLowerCase();
+
+        final matchesFarmerId = farmerId != null && rowFarmerId == farmerId;
+        final matchesFarmerName = farmerName != null && rowFarmerName == farmerName.trim().toLowerCase();
+
+        if (matchesFarmerId || matchesFarmerName) {
+          final ha = (row['land_area_hectares'] as num?)?.toDouble();
+          if (ha != null && ha > 0) {
+            _manualTotalHa = ha;
+          }
+          if (row['boundary_points'] != null) {
+            try {
+              final raw = row['boundary_points'];
+              final List<dynamic> parsed = raw is String ? json.decode(raw) : (raw as List);
+              final List<LatLng> pts = [];
+              for (final pt in parsed) {
+                if (pt is Map) {
+                  final lat = (pt['lat'] as num?)?.toDouble();
+                  final lng = (pt['lng'] as num?)?.toDouble() ?? (pt['lon'] as num?)?.toDouble();
+                  if (lat != null && lng != null) pts.add(LatLng(lat, lng));
+                }
+              }
+              if (pts.length >= 3) {
+                _polygon = pts;
+              }
+            } catch (_) {}
+          }
+          break;
+        }
+      }
+
+      if (remoteProfiles.isNotEmpty) {
+        _profiles.clear();
+        _profiles.addAll(remoteProfiles);
+        _activeId = _profiles.first.id;
+        notifyListeners();
+        await _persist();
+      }
+    } catch (e) {
+      debugPrint('FarmStore syncWithSupabase error: $e');
+    }
   }
 }

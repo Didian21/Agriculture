@@ -134,8 +134,15 @@ class _DssTabState extends State<DssTab> {
     super.initState();
     _store.addListener(_onStore);
     _loadConditions();
-    _store.load().then((_) {
-      if (!mounted) return;
+    _syncSupabase();
+  }
+
+  Future<void> _syncSupabase() async {
+    await _store.load();
+    final username = widget.p.currentUsername ?? '';
+    final phone = widget.p.phoneNumber;
+    await _store.syncWithSupabase(username: username, phoneNumber: phone);
+    if (mounted) {
       final p = _store.profile;
       if (p != null) {
         setState(() {
@@ -143,7 +150,7 @@ class _DssTabState extends State<DssTab> {
           _view = 1;
         });
       }
-    });
+    }
   }
 
   Future<void> _loadConditions() async {
@@ -283,6 +290,7 @@ class _DssTabState extends State<DssTab> {
 
   Future<void> _delete(FarmProfile p) async {
     final tl = isTl(context);
+    final accountService = Provider.of<AccountService>(context, listen: false);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -296,6 +304,11 @@ class _DssTabState extends State<DssTab> {
     );
     if (ok != true) return;
     await _store.removeProfile(p.id);
+    try {
+      await accountService.deleteFarmerPlantingRecord(p.id);
+    } catch (e) {
+      debugPrint('Supabase delete error in _delete(): $e');
+    }
     if (!mounted) return;
     setState(() {
       if (_editingId == p.id) {

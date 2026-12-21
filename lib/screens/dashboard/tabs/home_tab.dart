@@ -44,6 +44,12 @@ class _HomeTabState extends State<HomeTab> {
     FarmStore.instance.load().then((_) {
       if (mounted) setState(() {});
     });
+    FarmStore.instance.syncWithSupabase(
+      username: widget.p.currentUsername ?? '',
+      phoneNumber: widget.p.phoneNumber,
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _onFarm() {

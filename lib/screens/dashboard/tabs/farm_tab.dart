@@ -39,6 +39,10 @@ class _FarmTabState extends State<FarmTab> {
   void initState() {
     super.initState();
     _store.load();
+    _store.syncWithSupabase(
+      username: widget.p.currentUsername ?? '',
+      phoneNumber: widget.p.phoneNumber,
+    );
   }
 
   @override
