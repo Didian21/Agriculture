@@ -9,13 +9,80 @@ import '../../../models/farm_store.dart';
 import '../../../models/farmer.dart';
 import '../../../services/account_service.dart';
 import '../../../widgets/common_widgets.dart';
+import '../../../services/supabase_service.dart';
 import '../../farmer_login_screen.dart';
 import '../dialogs/privacy_policy_dialog.dart';
 
 /// Settings: profile, wika, laki ng teksto, mga abiso, tulong, data at pinagkukunan, privacy, tungkol, at log out.
-class SettingsTab extends StatelessWidget {
+class SettingsTab extends StatefulWidget {
   final DashboardProvider p;
   const SettingsTab({super.key, required this.p});
+
+  @override
+  State<SettingsTab> createState() => _SettingsTabState();
+}
+
+class _SettingsTabState extends State<SettingsTab> {
+  Farmer? _directFarmer;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDirectFromSupabase();
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.p.currentUsername != widget.p.currentUsername || oldWidget.p.phoneNumber != widget.p.phoneNumber) {
+      _fetchDirectFromSupabase();
+    }
+  }
+
+  Future<void> _fetchDirectFromSupabase() async {
+    final userKey = (widget.p.currentUsername ?? '').trim().toLowerCase();
+    final phoneKey = widget.p.phoneNumber.trim().replaceAll(RegExp(r'\D'), '');
+
+    if (userKey.isEmpty && phoneKey.isEmpty) return;
+
+    try {
+      final res = await SupabaseService.client.from('farmers').select();
+      if (res.isNotEmpty && mounted) {
+        for (final row in res) {
+          final u = (row['username'] ?? '').toString().trim().toLowerCase();
+          final phone = (row['contact_number'] ?? '').toString().trim().replaceAll(RegExp(r'\D'), '');
+
+          final matchesUser = userKey.isNotEmpty && u == userKey;
+          final matchesPhone = phoneKey.isNotEmpty && phone.isNotEmpty && (phone == phoneKey || phone.endsWith(phoneKey));
+
+          if (matchesUser || matchesPhone) {
+            final f = Farmer(
+              id: row['id']?.toString() ?? '',
+              username: (row['username'] ?? '').toString().trim(),
+              password: row['password']?.toString() ?? '',
+              profileName: row['profile_name']?.toString() ?? u,
+              barangay: row['barangay']?.toString() ?? '',
+              contactNumber: row['contact_number']?.toString() ?? '',
+              organization: row['organization']?.toString() ?? '',
+              status: row['status']?.toString() ?? 'Active',
+              employerName: row['employer_name']?.toString(),
+              birthdate: row['birthday']?.toString() ?? row['birthdate']?.toString(),
+              documentUrl: row['document_url']?.toString(),
+              createdAt: row['created_at'] != null ? DateTime.tryParse(row['created_at'].toString()) : null,
+              pendingEditJson: row['pending_edit_json']?.toString(),
+              records: row['records'] != null ? List<String>.from(row['records']) : [],
+            );
+            setState(() {
+              _directFarmer = f;
+            });
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('SettingsTab Supabase fetch error: $e');
+    }
+  }
 
   void _showPrivacyPolicy(BuildContext context) => showDialog(context: context, builder: (_) => const PrivacyPolicyDialog());
 
@@ -124,10 +191,10 @@ class SettingsTab extends StatelessWidget {
             style: FilledButton.styleFrom(backgroundColor: Colors.red[700]),
             onPressed: () async {
               Navigator.pop(ctx);
-              await p.logout();
+              await widget.p.logout();
               if (context.mounted) {
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => FarmerLoginScreen(p: p)),
+                  MaterialPageRoute(builder: (_) => FarmerLoginScreen(p: widget.p)),
                   (route) => false,
                 );
               }
@@ -147,29 +214,59 @@ class SettingsTab extends StatelessWidget {
     );
   }
 
+  Farmer _findCurrentFarmer(AccountService accountService, DashboardProvider p) {
+    if (_directFarmer != null) return _directFarmer!;
+
+    final username = (p.currentUsername ?? '').trim().toLowerCase();
+    final phone = p.phoneNumber.trim().replaceAll(RegExp(r'\D'), '');
+
+    for (final f in accountService.farmers) {
+      final u = f.username.trim().toLowerCase();
+      final pPhone = f.contactNumber.trim().replaceAll(RegExp(r'\D'), '');
+
+      if ((username.isNotEmpty && u == username) ||
+          (phone.isNotEmpty && pPhone.isNotEmpty && (pPhone == phone || pPhone.endsWith(phone)))) {
+        return f;
+      }
+    }
+
+    final String fallbackName = (p.profile?.name ?? '').trim().isNotEmpty
+        ? p.profile!.name
+        : (p.currentUsername ?? '');
+
+    return Farmer(
+      id: p.currentUsername ?? 'CURRENT',
+      username: p.currentUsername ?? '',
+      password: '',
+      profileName: fallbackName,
+      barangay: p.profile?.barangay ?? '',
+      contactNumber: p.phoneNumber,
+      organization: '',
+      birthdate: null,
+    );
+  }
+
   void _showEditProfileDialog(BuildContext context, DashboardProvider p) {
     final accountService = Provider.of<AccountService>(context, listen: false);
-    final currentFarmer = accountService.farmers.firstWhere(
-      (f) => f.username.toLowerCase() == (p.currentUsername ?? '').toLowerCase() || f.contactNumber == p.phoneNumber,
-      orElse: () => Farmer(
-        id: 'CURRENT',
-        username: p.currentUsername ?? 'farmer',
-        password: 'password123',
-        profileName: p.profile?.name ?? 'Juan Dela Cruz',
-        barangay: p.profile?.barangay ?? 'Biñan',
-        contactNumber: p.phoneNumber,
-        organization: 'Not Associated',
-        birthdate: '1990-01-01',
-      ),
-    );
+    final currentFarmer = _findCurrentFarmer(accountService, p);
 
     final nameCtrl = TextEditingController(text: currentFarmer.profileName);
     final phoneCtrl = TextEditingController(text: currentFarmer.contactNumber);
-    final bdayCtrl = TextEditingController(text: currentFarmer.birthdate ?? '1990-01-01');
+    final bdayCtrl = TextEditingController(text: currentFarmer.birthdate ?? '');
     final passCtrl = TextEditingController();
     String selectedBrgy = AccountService.normalizeBarangay(currentFarmer.barangay);
+    if (!AccountService.pagsanjanBarangays.contains(selectedBrgy)) {
+      selectedBrgy = AccountService.pagsanjanBarangays.first;
+    }
     String selectedOrg = currentFarmer.organization.trim().isEmpty ? 'Not Associated' : currentFarmer.organization;
     bool obscurePass = true;
+
+    final allOrgs = <String>{
+      'Choose Association',
+      'Not Associated',
+      if (selectedOrg.isNotEmpty) selectedOrg,
+      ...accountService.getUniqueOrganizations(),
+    }.toList();
 
     showDialog(
       context: context,
@@ -257,15 +354,13 @@ class SettingsTab extends StatelessWidget {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     isExpanded: true,
-                    initialValue: (['Choose Association', 'Not Associated', ...accountService.getUniqueOrganizations()].contains(selectedOrg))
-                        ? selectedOrg
-                        : 'Not Associated',
+                    initialValue: allOrgs.contains(selectedOrg) ? selectedOrg : 'Not Associated',
                     decoration: InputDecoration(
                       labelText: tr(ctx, 'Samahan / Asosasyon', 'Association / Organization'),
                       prefixIcon: const Icon(Icons.groups_rounded, color: Color(0xFF166534)),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    items: ['Choose Association', 'Not Associated', ...accountService.getUniqueOrganizations()].map((org) => DropdownMenuItem(
+                    items: allOrgs.map((org) => DropdownMenuItem(
                       value: org,
                       child: Text(org, overflow: TextOverflow.ellipsis, maxLines: 1),
                     )).toList(),
@@ -363,25 +458,34 @@ class SettingsTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context)!;
     final accountService = Provider.of<AccountService>(context);
-    final farmerUsername = p.currentUsername ?? '';
 
-    final currentFarmer = accountService.farmers.firstWhere(
-      (f) => f.username.toLowerCase() == farmerUsername.toLowerCase() || f.contactNumber == p.phoneNumber,
-      orElse: () => Farmer(
-        id: 'CURRENT',
-        username: farmerUsername,
-        password: 'password123',
-        profileName: p.profile?.name ?? 'Juan Dela Cruz',
-        barangay: p.profile?.barangay ?? 'Biñan',
-        contactNumber: p.phoneNumber,
-        organization: 'Not Associated',
-        birthdate: '1990-01-01',
-      ),
-    );
+    final currentFarmer = _findCurrentFarmer(accountService, widget.p);
 
-    final name = currentFarmer.profileName;
-    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'P';
+    final name = currentFarmer.profileName.trim().isNotEmpty
+        ? currentFarmer.profileName
+        : (widget.p.currentUsername ?? tr(context, 'Magsasaka', 'Farmer'));
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'M';
     final hasPendingEdit = currentFarmer.pendingEditJson != null && currentFarmer.pendingEditJson!.isNotEmpty;
+
+    final brgySub = currentFarmer.barangay.trim().isNotEmpty
+        ? 'Brgy. ${currentFarmer.barangay}, Pagsanjan, Laguna'
+        : 'Pagsanjan, Laguna';
+
+    final contactAndOrgList = [
+      if (currentFarmer.contactNumber.trim().isNotEmpty) currentFarmer.contactNumber,
+      if (currentFarmer.organization.trim().isNotEmpty) currentFarmer.organization,
+    ];
+    final contactAndOrgText = contactAndOrgList.isNotEmpty
+        ? contactAndOrgList.join(' · ')
+        : tr(context, 'Walang karagdagang impormasyon', 'No additional details recorded');
+
+    final bdayText = (currentFarmer.birthdate != null && currentFarmer.birthdate!.trim().isNotEmpty)
+        ? currentFarmer.birthdate!
+        : tr(context, 'Hindi Naitala', 'Not Specified');
+
+    final dateRegText = currentFarmer.createdAt != null
+        ? '${currentFarmer.createdAt!.year}-${currentFarmer.createdAt!.month.toString().padLeft(2, '0')}-${currentFarmer.createdAt!.day.toString().padLeft(2, '0')}'
+        : tr(context, 'Mula sa Supabase Database', 'From Supabase Database');
 
     return AnimatedTabList(items: [
       TabHeader(title: t.appSettings, subtitle: t.appSettingsSub),
@@ -427,11 +531,33 @@ class SettingsTab extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.ink)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppColors.ink)),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: currentFarmer.status == 'Active' ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: currentFarmer.status == 'Active' ? const Color(0xFF166534) : const Color(0xFFD97706)),
+                        ),
+                        child: Text(
+                          currentFarmer.status,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: currentFarmer.status == 'Active' ? const Color(0xFF14532D) : const Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 2),
-                  Text('Brgy. ${currentFarmer.barangay}, Pagsanjan, Laguna', style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+                  Text(brgySub, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
                   const SizedBox(height: 2),
-                  Text('${currentFarmer.contactNumber} · ${currentFarmer.organization}', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  Text(contactAndOrgText, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                 ]),
               ),
             ]),
@@ -446,7 +572,7 @@ class SettingsTab extends StatelessWidget {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-                onPressed: () => _showEditProfileDialog(context, p),
+                onPressed: () => _showEditProfileDialog(context, widget.p),
                 icon: const Icon(Icons.manage_accounts_rounded, size: 18),
                 label: Text(
                   tr(context, 'Baguhin ang Profile / Password', 'Edit Profile / Change Password'),
@@ -460,7 +586,23 @@ class SettingsTab extends StatelessWidget {
       const SizedBox(height: 12),
       Card(
         child: Column(children: [
-          _info(Icons.cake_rounded, t.birthday, currentFarmer.birthdate ?? '1990-01-01'),
+          _info(Icons.account_circle_rounded, tr(context, 'Username / Account ID', 'Username / Account ID'), currentFarmer.username.isNotEmpty ? '@${currentFarmer.username}' : tr(context, 'N/A', 'N/A')),
+          const Divider(height: 1, indent: 56),
+          _info(Icons.cake_rounded, t.birthday, bdayText),
+          if (currentFarmer.employerName != null && currentFarmer.employerName!.trim().isNotEmpty) ...[
+            const Divider(height: 1, indent: 56),
+            _info(Icons.person_pin_rounded, tr(context, 'May-ari ng Lupa / Employer', 'Landowner / Employer'), currentFarmer.employerName!),
+          ],
+          if (currentFarmer.documentUrl != null && currentFarmer.documentUrl!.trim().isNotEmpty) ...[
+            const Divider(height: 1, indent: 56),
+            _info(
+              Icons.file_present_rounded,
+              tr(context, 'Dokumento ng Rehistrasyon (RSBSA)', 'Registration Document (RSBSA)'),
+              tr(context, 'Naaprubahan at Nakaugnay sa Supabase Database', 'Approved & Linked in Supabase Database'),
+            ),
+          ],
+          const Divider(height: 1, indent: 56),
+          _info(Icons.calendar_month_rounded, tr(context, 'Petsa ng Pagkakatala', 'Date Registered'), dateRegText),
           const Divider(height: 1, indent: 56),
           ListenableBuilder(
             listenable: FarmStore.instance,
@@ -499,8 +641,8 @@ class SettingsTab extends StatelessWidget {
                 ButtonSegment(value: true, label: Text('Tagalog')),
                 ButtonSegment(value: false, label: Text('English')),
               ],
-              selected: {p.isTagalog},
-              onSelectionChanged: (s) => p.setLanguage(s.first ? AppLanguage.tagalog : AppLanguage.english),
+              selected: {widget.p.isTagalog},
+              onSelectionChanged: (s) => widget.p.setLanguage(s.first ? AppLanguage.tagalog : AppLanguage.english),
             ),
           ),
         ),
@@ -528,8 +670,8 @@ class SettingsTab extends StatelessWidget {
                   ButtonSegment(value: 1.15, label: Text(t.textSizeLarge)),
                   ButtonSegment(value: 1.3, label: Text(t.textSizeXLarge)),
                 ],
-                selected: {p.textScale},
-                onSelectionChanged: (s) => p.setTextScale(s.first),
+                selected: {widget.p.textScale},
+                onSelectionChanged: (s) => widget.p.setTextScale(s.first),
               ),
             ),
             const SizedBox(height: 12),

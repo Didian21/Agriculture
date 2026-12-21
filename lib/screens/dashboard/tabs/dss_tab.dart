@@ -43,11 +43,13 @@ class _DssTabState extends State<DssTab> {
   Drainage _drain = Drainage.unknown;
   WaterSupply _water = WaterSupply.unknown;
   String? _crop;
+  final Set<String> _selectedAdaptations = {};
   DateTime _planted = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
   DateTime? _harvestOn;
   double? _price;
   String? _editingId; // id ng tanim na ine-edit (null = bagong tanim)
   int _view = 0; // 0 = Planuhin, 1 = Resulta
+  int _planMode = 0; // 0 = Crop-First Guided, 1 = Land-First Guided
   int _step = 0; // aktibong hakbang sa Planuhin
   int _rtab = 0; // aktibong tab sa Resulta
   bool _allocOpen = false;
@@ -153,8 +155,8 @@ class _DssTabState extends State<DssTab> {
       setState(() {
         _drain = Drainage.values.firstWhere((e) => e.name == d, orElse: () => Drainage.unknown);
         _water = WaterSupply.values.firstWhere((e) => e.name == w, orElse: () => WaterSupply.unknown);
-        _drainOk = d != null;
-        _waterOk = w != null;
+        _drainOk = _editingId != null && d != null;
+        _waterOk = _editingId != null && w != null;
       });
     } catch (_) {}
   }
@@ -243,6 +245,8 @@ class _DssTabState extends State<DssTab> {
     _crop = p.crop;
     _planted = p.plantedOn;
     _dateOk = true;
+    _drainOk = true;
+    _waterOk = true;
     _harvestOn = null; // awtomatiko at hindi na binabago ang petsa ng ani
     _price = p.price;
     _sqm = false;
@@ -250,22 +254,28 @@ class _DssTabState extends State<DssTab> {
     _priceC.text = p.price == null ? '' : _fmtNum(p.price!);
   }
 
-  /// Magsimula ng bagong tanim (ang uri ng lupa ay iniiwan para mas mabilis).
+  /// Magsimula ng bagong tanim.
   void _newEntry() {
     setState(() {
       _editingId = null;
       _crop = null;
+      _selectedAdaptations.clear();
+      _soil = null;
+      _drain = Drainage.unknown;
+      _water = WaterSupply.unknown;
+      _drainOk = false;
+      _waterOk = false;
+      _dateOk = false;
       _costOv.clear();
       _costDirty = false;
       _costTick++;
       _harvestOn = null;
-      _dateOk = false;
       _price = null;
       _priceC.clear();
       _areaC.clear();
       _sqm = false;
       _view = 0;
-      _step = _nextMissing(0);
+      _step = 0;
       final n = DateTime.now();
       _planted = DateTime(n.year, n.month, n.day);
     });
@@ -342,11 +352,18 @@ class _DssTabState extends State<DssTab> {
       setState(() {
         _planted = d;
         _dateOk = true;
-        _crop = null; // kailangang suriin ulit ang pananim para sa bagong petsa
         _costOv.clear();
         _costTick++;
       });
-      _go(_nextMissing(5));
+      if (_planMode == 0 && _crop != null && _soil != null && _areaHa != null) {
+        if (_plan != null) {
+          setState(() => _view = 1);
+        }
+        _top();
+      } else {
+        if (_planMode == 1) _crop = null;
+        _go(_nextMissing(5));
+      }
     }
   }
 
@@ -354,11 +371,18 @@ class _DssTabState extends State<DssTab> {
     setState(() {
       _planted = _today().add(Duration(days: days));
       _dateOk = true;
-      _crop = null;
       _costOv.clear();
       _costTick++;
     });
-    _go(_nextMissing(5));
+    if (_planMode == 0 && _crop != null && _soil != null && _areaHa != null) {
+      if (_plan != null) {
+        setState(() => _view = 1);
+      }
+      _top();
+    } else {
+      if (_planMode == 1) _crop = null;
+      _go(_nextMissing(5));
+    }
   }
 
   /// Uri ng lupa na itinakda ng admin para sa bukid ng farmer (Supabase). Null kung wala pa.
@@ -495,6 +519,7 @@ class _DssTabState extends State<DssTab> {
     final avail = total == null ? null : total - others;
     final areaNow = _areaHa;
     final tooBig = total != null && areaNow != null && others + areaNow > total * 1.02;
+    final cropLabelName = _crop != null ? dssCropName(_crop!, tl) : tr(context, 'Pananim', 'Crop');
 
     final list = AnimatedTabList(controller: _scroll, items: [
       TabHeader(
@@ -535,28 +560,111 @@ class _DssTabState extends State<DssTab> {
       const SizedBox(height: 12),
 
       if (_view == 0) ...[
-        // 1. Lawak
-        _WizStep(
-          key: _stepKeys[0],
-          number: 1,
-          title: tr(context, 'Lawak para sa tanim na ito', 'Land for this crop'),
-          summary: areaNow == null ? tr(context, 'Ilagay ang lawak', 'Enter the size') : '${_fmtNum(areaNow)} ha',
-          done: areaNow != null,
-          active: _step == 0,
-          onTap: () => _go(0),
-          onNext: () => _go(_nextMissing(1)),
-          nextEnabled: areaNow != null,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _areaC,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => setState(() {}),
-                  textInputAction: TextInputAction.done,
-                  onSubmitted: (_) {
-                    if (_areaHa != null) _go(_nextMissing(1));
-                  },
+        _planningModeSelector(context),
+        const SizedBox(height: 8),
+
+        if (_planMode == 0) ...[
+          // MODE 0: CROP-FIRST GUIDED PLANNING
+          _cropFirstSelectionStep(context, tl),
+
+          // 2. LAWAK & MAP PLOT (Unlocked once crop is chosen)
+          if (_crop != null || areaNow != null || _editingId != null)
+            _WizStep(
+              key: _stepKeys[1],
+              number: 2,
+              title: tr(context, 'Lawak at Pwesto sa Mapa para sa $cropLabelName', 'Land & Map Location for $cropLabelName'),
+              summary: areaNow == null ? tr(context, 'Ilagay ang lawak o iguhit sa mapa', 'Enter size or draw on map') : '${_fmtNum(areaNow)} ha',
+              done: areaNow != null,
+              active: _step == 1,
+              onTap: () => _go(1),
+              onNext: () => _go(2),
+              nextEnabled: areaNow != null,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _areaC,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      textInputAction: TextInputAction.done,
+                      decoration: InputDecoration(
+                        hintText: _sqm ? tr(context, 'hal. 5000', 'e.g. 5000') : tr(context, 'hal. 1.5', 'e.g. 1.5'),
+                        suffixText: _sqm ? 'm²' : 'ha',
+                        isDense: true,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                    segments: const [ButtonSegment(value: false, label: Text('ha')), ButtonSegment(value: true, label: Text('m²'))],
+                    selected: {_sqm},
+                    onSelectionChanged: (s) {
+                      final a = _areaHa;
+                      setState(() {
+                        _sqm = s.first;
+                        if (a != null) _areaC.text = _fmtNum(_sqm ? a * 10000 : a);
+                      });
+                    },
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  if (_store.current.polygonHa > 0)
+                    ActionChip(
+                      avatar: const Icon(Icons.map_rounded, size: 16, color: Color(0xFF166534)),
+                      backgroundColor: const Color(0xFFDCFCE7),
+                      side: const BorderSide(color: Color(0xFF166534), width: 1.2),
+                      label: Text(
+                        tr(
+                          context,
+                          '🌾 Gamitin ang Iginuhit na Pwesto (${_store.current.polygonHa.toStringAsFixed(2)} ha)',
+                          '🌾 Use Drawn Plot Area (${_store.current.polygonHa.toStringAsFixed(2)} ha)',
+                        ),
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _areaC.text = _sqm ? _fmtNum(_store.current.polygonHa * 10000) : _store.current.polygonHa.toStringAsFixed(2);
+                        });
+                        _go(2);
+                      },
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.edit_location_alt_rounded, size: 16),
+                    label: Text(_store.isCustom
+                        ? tr(context, 'Baguhin ang pwesto ng taniman', 'Edit planting location plot')
+                        : tr(context, 'Iguhit ang pwesto kung saan magtatanim', 'Draw planting location plot on map')),
+                    onPressed: _openEditor,
+                  ),
+                ]),
+              ]),
+            ),
+        ] else ...[
+          // MODE 1: LAND-FIRST GUIDED PLANNING (STANDARD FLOW)
+          _WizStep(
+            key: _stepKeys[0],
+            number: 1,
+            title: tr(context, 'Lawak para sa tanim na ito', 'Land for this crop'),
+            summary: areaNow == null ? tr(context, 'Ilagay ang lawak', 'Enter the size') : '${_fmtNum(areaNow)} ha',
+            done: areaNow != null,
+            active: _step == 0,
+            onTap: () => _go(0),
+            onNext: () => _go(_nextMissing(1)),
+            nextEnabled: areaNow != null,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _areaC,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setState(() {}),
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) {
+                      if (_areaHa != null) _go(_nextMissing(1));
+                    },
                   decoration: InputDecoration(
                     hintText: _sqm ? tr(context, 'hal. 5000', 'e.g. 5000') : tr(context, 'hal. 1.5', 'e.g. 1.5'),
                     suffixText: _sqm ? 'm²' : 'ha',
@@ -673,9 +781,10 @@ class _DssTabState extends State<DssTab> {
             ),
           ]),
         ),
-        // 2. Uri at Kondisyon ng Lupa (Soil Condition & Technician Assessed Option)
-        _WizStep(
-          key: _stepKeys[1],
+        // 2. Uri at Kondisyon ng Lupa (Only visible if Step 1 Land Area is completed)
+        if (areaNow != null || _soil != null || _editingId != null)
+          _WizStep(
+            key: _stepKeys[1],
           number: 2,
           title: tr(context, 'Uri at Kondisyon ng Lupa', 'Soil Type & Condition'),
           summary: _soil == null
@@ -856,9 +965,10 @@ class _DssTabState extends State<DssTab> {
             ],
           ),
         ),
-        // 3. Kondisyon ng lupa (agos ng tubig)
-        _WizStep(
-          key: _stepKeys[2],
+        // 3. Kondisyon ng lupa (Only visible if Step 2 Soil type is completed)
+        if ((_soil != null && areaNow != null) || _drainOk || _editingId != null)
+          _WizStep(
+            key: _stepKeys[2],
           number: 3,
           title: tr(context, 'Kondisyon ng lupa', 'Soil condition'),
           summary: _drainOk ? drainName(_drain, tl) : tr(context, 'Pumili ng kondisyon ng lupa', 'Choose the soil condition'),
@@ -894,85 +1004,96 @@ class _DssTabState extends State<DssTab> {
             ],
           ]),
         ),
-        // 4. Kondisyon ng tubig (suplay)
-        _WizStep(
-          key: _stepKeys[3],
-          number: 4,
-          title: tr(context, 'Suplay ng tubig', 'Water supply'),
-          summary: _waterOk ? waterName(_water, tl) : tr(context, 'Pumili ng suplay ng tubig', 'Choose the water supply'),
-          done: _waterOk,
-          active: _step == 3,
-          onTap: () => _go(3),
-          onBack: () => _go(2),
-          onNext: () => _go(_nextMissing(4)),
-          nextEnabled: _waterOk,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(context, 'Saan galing ang tubig ng inyong tanim?', 'Where does your crop get its water?'),
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 6, children: [
-              for (final w in kWaterOrder)
-                ChoiceChip(
-                  label: Text(waterName(w, tl)),
-                  selected: _waterOk && _water == w,
-                  selectedColor: AppColors.leaf.withValues(alpha: 0.2),
-                  onSelected: (_) {
-                    setState(() {
-                      _water = w;
-                      _waterOk = true;
-                    });
-                    _saveConditions();
-                    _go(_nextMissing(4));
-                  },
-                ),
+        // 4. Kondisyon ng tubig (Only visible if Step 3 Drainage is completed)
+        if (_drainOk || _waterOk || _editingId != null)
+          _WizStep(
+            key: _stepKeys[3],
+            number: 4,
+            title: tr(context, 'Suplay ng tubig', 'Water supply'),
+            summary: _waterOk ? waterName(_water, tl) : tr(context, 'Pumili ng suplay ng tubig', 'Choose the water supply'),
+            done: _waterOk,
+            active: _step == 3,
+            onTap: () => _go(3),
+            onBack: () => _go(2),
+            onNext: () => _go(_nextMissing(4)),
+            nextEnabled: _waterOk,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr(context, 'Saan galing ang tubig ng inyong tanim?', 'Where does your crop get its water?'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final w in kWaterOrder)
+                  ChoiceChip(
+                    label: Text(waterName(w, tl)),
+                    selected: _waterOk && _water == w,
+                    selectedColor: AppColors.leaf.withValues(alpha: 0.2),
+                    onSelected: (_) {
+                      setState(() {
+                        _water = w;
+                        _waterOk = true;
+                      });
+                      _saveConditions();
+                      _go(_nextMissing(4));
+                    },
+                  ),
+              ]),
             ]),
-          ]),
-        ),
-        // 5. Petsa ng pagtatanim (mula ngayon pataas)
-        _WizStep(
-          key: _stepKeys[4],
-          number: 5,
-          title: tr(context, 'Petsa ng pagtatanim', 'Planting date'),
-          summary: _dateOk ? DateFormat.yMMMd(locale).format(_planted) : tr(context, 'Pumili ng petsa', 'Choose a date'),
-          done: _dateOk,
-          active: _step == 4,
-          onTap: () => _go(4),
-          onBack: () => _go(3),
-          onNext: () {
-            setState(() => _dateOk = true);
-            _go(_nextMissing(5));
-          },
-          nextEnabled: true,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr(context, 'Kailan ninyo balak magtanim?', 'When do you plan to plant?'),
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 6, children: [
-              ActionChip(label: Text(tr(context, 'Ngayon', 'Today')), onPressed: () => _setPlantedIn(0)),
-              ActionChip(label: Text(tr(context, 'Sa 1 linggo', 'In 1 week')), onPressed: () => _setPlantedIn(7)),
-              ActionChip(label: Text(tr(context, 'Sa 2 linggo', 'In 2 weeks')), onPressed: () => _setPlantedIn(14)),
-              ActionChip(label: Text(tr(context, 'Sa 1 buwan', 'In 1 month')), onPressed: () => _setPlantedIn(30)),
-              ActionChip(label: Text(tr(context, 'Sa 2 buwan', 'In 2 months')), onPressed: () => _setPlantedIn(60)),
-              ActionChip(label: Text(tr(context, 'Sa 3 buwan', 'In 3 months')), onPressed: () => _setPlantedIn(90)),
+          ),
+        // 5. Petsa ng pagtatanim (Only visible if Step 4 Water supply is completed)
+        if (_waterOk || _dateOk || _editingId != null)
+          _WizStep(
+            key: _stepKeys[4],
+            number: 5,
+            title: tr(context, 'Petsa ng pagtatanim', 'Planting date'),
+            summary: _dateOk ? DateFormat.yMMMd(locale).format(_planted) : tr(context, 'Pumili ng petsa', 'Choose a date'),
+            done: _dateOk,
+            active: _step == 4,
+            onTap: () => _go(4),
+            onBack: () => _go(3),
+            onNext: () {
+              setState(() => _dateOk = true);
+              if (_planMode == 0 && _crop != null && _soil != null && areaNow != null) {
+                if (plan != null) {
+                  setState(() => _view = 1);
+                }
+                _top();
+              } else {
+                _go(_nextMissing(5));
+              }
+            },
+            nextEnabled: true,
+            nextLabel: _planMode == 0 ? tr(context, 'Tingnan ang resulta', 'See results') : tr(context, 'Susunod', 'Next'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr(context, 'Kailan ninyo balak magtanim?', 'When do you plan to plant?'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                ActionChip(label: Text(tr(context, 'Ngayon', 'Today')), onPressed: () => _setPlantedIn(0)),
+                ActionChip(label: Text(tr(context, 'Sa 1 linggo', 'In 1 week')), onPressed: () => _setPlantedIn(7)),
+                ActionChip(label: Text(tr(context, 'Sa 2 linggo', 'In 2 weeks')), onPressed: () => _setPlantedIn(14)),
+                ActionChip(label: Text(tr(context, 'Sa 1 buwan', 'In 1 month')), onPressed: () => _setPlantedIn(30)),
+                ActionChip(label: Text(tr(context, 'Sa 2 buwan', 'In 2 months')), onPressed: () => _setPlantedIn(60)),
+                ActionChip(label: Text(tr(context, 'Sa 3 buwan', 'In 3 months')), onPressed: () => _setPlantedIn(90)),
+              ]),
+              const SizedBox(height: 10),
+              _DateRow(
+                label: tr(context, 'Petsa ng pagtatanim', 'Planting date'),
+                value: DateFormat.yMMMd(locale).format(_planted),
+                hint: tr(context, 'Pindutin para pumili ng ibang petsa (mula ngayon hanggang isang taon).', 'Tap to pick another date (from today up to one year).'),
+                onTap: _pickPlanted,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr(context, 'Pagkatapos nito, susuriin ng system ang angkop na pananim para sa buwang ito (agroclimatic) bago magmungkahi. Ang petsa ng ani ay awtomatiko at hindi na mababago.',
+                    'After this, the system checks which crops suit this month (agroclimatic) before recommending. The harvest date is automatic and cannot be changed.'),
+                style: const TextStyle(fontSize: 11.5, color: AppColors.muted, height: 1.35),
+              ),
             ]),
-            const SizedBox(height: 10),
-            _DateRow(
-              label: tr(context, 'Petsa ng pagtatanim', 'Planting date'),
-              value: DateFormat.yMMMd(locale).format(_planted),
-              hint: tr(context, 'Pindutin para pumili ng ibang petsa (mula ngayon hanggang isang taon).', 'Tap to pick another date (from today up to one year).'),
-              onTap: _pickPlanted,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              tr(context, 'Pagkatapos nito, susuriin ng system ang angkop na pananim para sa buwang ito (agroclimatic) bago magmungkahi. Ang petsa ng ani ay awtomatiko at hindi na mababago.',
-                  'After this, the system checks which crops suit this month (agroclimatic) before recommending. The harvest date is automatic and cannot be changed.'),
-              style: const TextStyle(fontSize: 11.5, color: AppColors.muted, height: 1.35),
-            ),
-          ]),
-        ),
-        // 6. Pananim (Mungkahi): huli, pagkatapos ng lupa, tubig, at petsa (agroclimatic)
-        _WizStep(
-          key: _stepKeys[5],
+          ),
+        // 6. Pananim (Mungkahi): (Only visible if Step 5 Planting date is completed)
+        if (_dateOk || _crop != null || _editingId != null)
+          _WizStep(
+            key: _stepKeys[5],
           number: 6,
           title: tr(context, 'Pumili ng pananim', 'Choose a crop'),
           summary: _crop == null ? tr(context, 'Tingnan ang mungkahi', 'See recommendations') : dssCropName(_crop!, tl),
@@ -1025,8 +1146,9 @@ class _DssTabState extends State<DssTab> {
             },
           ),
         ),
-      ] else if (plan == null)
-        const _EmptyResult()
+      ],
+    ] else if (plan == null)
+      const _EmptyResult()
       else ...[
           KeyedSubtree(key: _heroKey, child: _resultHero(context, plan, tl, locale)),
           const SizedBox(height: 12),
@@ -1039,6 +1161,361 @@ class _DssTabState extends State<DssTab> {
       if (plan != null) _saveBar(context, plan),
     ]);
   }
+
+  Widget _planningModeSelector(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF166534).withValues(alpha: 0.3)),
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context, 'Pumili ng Paraan ng Pagpaplano ng Tanim:', 'Choose Planning Approach:'),
+            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: Color(0xFF166534)),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  avatar: const Icon(Icons.grass_rounded, size: 18),
+                  label: Text(
+                    tr(context, '🌾 Unahin ang Pananim', '🌾 Crop-First Guided'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: _planMode == 0 ? const Color(0xFF166534) : Colors.black87,
+                    ),
+                  ),
+                  selected: _planMode == 0,
+                  selectedColor: const Color(0xFFDCFCE7),
+                  backgroundColor: const Color(0xFFF8FAFC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: _planMode == 0 ? const Color(0xFF166534) : Colors.grey.shade300, width: 1.5),
+                  ),
+                  onSelected: (_) => setState(() {
+                    _planMode = 0;
+                    _step = 0;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  avatar: const Icon(Icons.terrain_rounded, size: 18),
+                  label: Text(
+                    tr(context, '🏞️ Unahin ang Lupa', '🏞️ Land-First Guided'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: _planMode == 1 ? const Color(0xFF166534) : Colors.black87,
+                    ),
+                  ),
+                  selected: _planMode == 1,
+                  selectedColor: const Color(0xFFDCFCE7),
+                  backgroundColor: const Color(0xFFF8FAFC),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: _planMode == 1 ? const Color(0xFF166534) : Colors.grey.shade300, width: 1.5),
+                  ),
+                  onSelected: (_) => setState(() {
+                    _planMode = 1;
+                    _step = 0;
+                  }),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cropFirstSelectionStep(BuildContext context, bool tl) {
+    return _WizStep(
+      key: _stepKeys[0],
+      number: 1,
+      title: tr(context, 'Pumili muna ng Pananim', 'Choose Crop First'),
+      summary: _crop == null ? tr(context, 'Pumili ng pananim', 'Choose a crop') : dssCropName(_crop!, tl),
+      done: _crop != null,
+      active: _step == 0,
+      onTap: () => _go(0),
+      onNext: () {
+        if (_crop != null) {
+          _go(1);
+        }
+      },
+      nextEnabled: _crop != null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            tr(context, 'Pumili ng pananim na nais mong itanim. Makikita mo rito ang mga kailangang kondisyon para sa pananim na ito:', 'Pick the crop you wish to plant to see its specific soil, water, and growth requirements:'),
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in kDssCrops)
+                ChoiceChip(
+                  avatar: Text(_cropEmoji(c.id), style: const TextStyle(fontSize: 16)),
+                  label: Text(dssCropName(c.id, tl), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                  selected: _crop == c.id,
+                  selectedColor: const Color(0xFFDCFCE7),
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: _crop == c.id ? const Color(0xFF166534) : Colors.grey.shade300, width: _crop == c.id ? 2 : 1),
+                  onSelected: (_) {
+                    setState(() {
+                      _crop = c.id;
+                      if (_soil == null && c.soilGood.isNotEmpty) {
+                        _soil = c.soilGood.first;
+                      }
+                    });
+                  },
+                ),
+            ],
+          ),
+          if (_crop != null && dssCropFor(_crop!) != null) ...[
+            _cropRequirementsCard(context, dssCropFor(_crop!)!, tl),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static final List<Map<String, String>> kSpecialAdaptations = [
+    {
+      'id': 'greenhouse',
+      'icon': '🏬',
+      'titleTl': 'Proteksyong Silungan / Greenhouse (Rain Shelter)',
+      'titleEn': 'Protective Structure / Greenhouse',
+      'descTl': 'Proteksyon sa malakas na ulan at sakit sa dahon (Fungal Blight). Mainam sa Kamatis, Talong, at Sili sa tag-ulan.',
+      'descEn': 'Protects crops from heavy rainfall, leaf diseases, and high humidity. Recommended for Solanaceous crops during wet season.',
+    },
+    {
+      'id': 'irrigation_drain',
+      'icon': '💧',
+      'titleTl': 'Drip Irrigation & Matataas na Plot (Raised Beds + Drainage)',
+      'titleEn': 'Drip Irrigation & Deep Raised Beds',
+      'descTl': 'Paggawa ng matataas na plots (raised beds) at patubig sa ugat para maiwasan ang baha at pagkabulok ng ugat.',
+      'descEn': 'High raised beds with drip lines to ensure ideal moisture and prevent waterlogging/root rot.',
+    },
+    {
+      'id': 'soil_lime_compost',
+      'icon': '🧪',
+      'titleTl': 'Paglalagay ng Apog (Agricultural Lime) at Organic Compost',
+      'titleEn': 'Soil Liming & Organic Fertilizer Conditioning',
+      'descTl': 'Bumawas sa asido ng lupa (acidic soil) at dagdagan ng Vermicast/Compost para mas mabilis ma-absorb ang abono.',
+      'descEn': 'Corrects acidic pH levels and improves soil structure using agricultural lime and organic compost.',
+    },
+    {
+      'id': 'shade_net',
+      'icon': '🌾',
+      'titleTl': 'Pagkakabit ng 30%-50% Shade Net Cover',
+      'titleEn': 'Shade Net Solar Protection',
+      'descTl': 'Silungan sa matinding init ng araw upang maiwasan ang sunscald at pagkatuyo ng dahon sa mga gulay.',
+      'descEn': 'Reduces heat stress and transpiration loss for sensitive vegetables during extreme summer heat.',
+    },
+    {
+      'id': 'insect_netting',
+      'icon': '🛡️',
+      'titleTl': 'Fine Mesh Insect Netting at IPM',
+      'titleEn': 'Insect Proof Netting & Organic IPM',
+      'descTl': 'Pangharang sa Fruit Borer, Aphids, at Whiteflies upang mabawasan ang paggamit ng kemikal na pestisidyo.',
+      'descEn': 'Physical barrier against destructive insect pests to minimize chemical pesticide application.',
+    },
+  ];
+
+  Widget _cropRequirementsCard(BuildContext context, DssCrop c, bool tl) {
+    final goodSoils = c.soilGood.map((s) => soilName(s, tl)).join(', ');
+    final fairSoils = c.soilFair.map((s) => soilName(s, tl)).join(', ');
+    final daysStr = c.days != null ? '${c.days!.$1} - ${c.days!.$2} araw' : 'Pangmatagalan';
+
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFBFDBFE), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(_cropEmoji(c.id), style: const TextStyle(fontSize: 22)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '📌 MGA KAILANGAN NA KONDISYON PARA SA ${dssCropName(c.id, tl).toUpperCase()}:',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E3A8A)),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 16),
+          Row(
+            children: [
+              const Icon(Icons.terrain_rounded, size: 16, color: Color(0xFFD97706)),
+              const SizedBox(width: 6),
+              Text('${tr(context, "Pinakamainam na Lupa", "Best Soil")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              Expanded(child: Text(goodSoils.isNotEmpty ? goodSoils : 'Luwad / Clay Loam', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFB45309)))),
+            ],
+          ),
+          if (fairSoils.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.landscape_rounded, size: 16, color: Colors.blueGrey),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Puwede Ring Lupa", "Fair Soil")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(fairSoils, style: const TextStyle(fontSize: 12))),
+              ],
+            ),
+          ],
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Icon(Icons.timer_rounded, size: 16, color: Color(0xFF16A34A)),
+              const SizedBox(width: 6),
+              Text('${tr(context, "Tagal Bago Maani", "Harvest Duration")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              Text(daysStr, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              const Icon(Icons.science_rounded, size: 16, color: Color(0xFF0284C7)),
+              const SizedBox(width: 6),
+              Text('${tr(context, "Abono / Fertilizer Steps", "Fertilizer Steps")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              Expanded(child: Text('${c.steps.length} hakbang ng abono', style: const TextStyle(fontSize: 12))),
+            ],
+          ),
+          if (c.pests.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Icon(Icons.bug_report_rounded, size: 16, color: Colors.redAccent),
+                const SizedBox(width: 6),
+                Text('${tr(context, "Babala sa Peste", "Pest Risk")}: ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Expanded(child: Text(tl ? c.pests.first.nameTl : c.pests.first.nameEn, style: const TextStyle(fontSize: 12, color: Colors.redAccent), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ],
+
+          // ESPESYAL NA SOLUSYON KUNG HINDI 100% ANGKOP ANG KONDISYON
+          const Divider(height: 20),
+          Row(
+            children: [
+              const Text('💡', style: TextStyle(fontSize: 18)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr(context, 'MGA HAKBANG / ESPESYAL NA SOLUSYON PARA MAGING ANGKOP ANG BUKID:', 'SPECIAL FARM REMEDIATION / ADAPTATION OPTIONS:'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF166534)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            tr(context, 'Kung hindi perpekto ang lupa o panahon sa inyong lugar, i-check ang mga espesyal na solusyon na ilalapat sa bukid upang masiguradong mataas pa rin ang ani:',
+               'If field or weather conditions are sub-optimal, select adaptation interventions to ensure high yield:'),
+            style: const TextStyle(fontSize: 11, color: Colors.black54),
+          ),
+          const SizedBox(height: 10),
+          for (final opt in kSpecialAdaptations) ...[
+            Builder(builder: (ctx) {
+              final id = opt['id']!;
+              final isSelected = _selectedAdaptations.contains(id);
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: isSelected ? const Color(0xFFDCFCE7) : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      setState(() {
+                        if (isSelected) {
+                          _selectedAdaptations.remove(id);
+                        } else {
+                          _selectedAdaptations.add(id);
+                        }
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: isSelected ? const Color(0xFF166534) : Colors.grey.shade300, width: isSelected ? 2 : 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(opt['icon']!, style: const TextStyle(fontSize: 20)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tl ? opt['titleTl']! : opt['titleEn']!,
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isSelected ? const Color(0xFF14532D) : Colors.black87),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tl ? opt['descTl']! : opt['descEn']!,
+                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            isSelected ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
+                            color: isSelected ? const Color(0xFF166534) : Colors.grey,
+                            size: 22,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _cropEmoji(String cropId) {
+    final lower = cropId.toLowerCase();
+    if (lower.contains('rice') || lower.contains('palay')) return '🌾';
+    if (lower.contains('talong') || lower.contains('eggplant')) return '🍆';
+    if (lower.contains('kamatis') || lower.contains('tomato')) return '🍅';
+    if (lower.contains('saging') || lower.contains('banana')) return '🍌';
+    if (lower.contains('mais') || lower.contains('corn')) return '🌽';
+    if (lower.contains('kalabasa') || lower.contains('squash')) return '🎃';
+    if (lower.contains('sitaw') || lower.contains('bean')) return '🫛';
+    if (lower.contains('sili') || lower.contains('pepper')) return '🌶️';
+    if (lower.contains('niyog') || lower.contains('coconut')) return '🥥';
+    if (lower.contains('ampalaya')) return '🥒';
+    return '🌱';
+  }
+
+
 
   Widget _technicianPlotAdvisoryCard(BuildContext context) {
     final accountService = Provider.of<AccountService>(context);
@@ -1561,6 +2038,69 @@ class _DssTabState extends State<DssTab> {
           ),
         ),
       ]),
+      if (_selectedAdaptations.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        GlassCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.build_circle_rounded, color: Color(0xFF166534), size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      tr(context, '✨ Inaplay na Espesyal na Solusyon sa Bukid', '✨ Active Farm Adaptations & Interventions'),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 16),
+              for (final id in _selectedAdaptations) ...[
+                Builder(builder: (ctx) {
+                  final item = kSpecialAdaptations.firstWhere((a) => a['id'] == id, orElse: () => {});
+                  if (item.isEmpty) return const SizedBox.shrink();
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFF86EFAC)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item['icon']!, style: const TextStyle(fontSize: 18)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tl ? item['titleTl']! : item['titleEn']!,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF14532D)),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                tl ? item['descTl']! : item['descEn']!,
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF166534)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ],
+          ),
+        ),
+      ],
       const SizedBox(height: 12),
 
       // Presyo

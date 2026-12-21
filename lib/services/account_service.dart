@@ -185,16 +185,19 @@ class AccountService extends ChangeNotifier {
         _farmers.clear();
         for (var row in farmersRes) {
           _farmers.add(Farmer(
-            id: row['id'] ?? '',
-            username: row['username'] ?? '',
-            password: row['password'] ?? '',
-            profileName: row['profile_name'] ?? '',
-            barangay: row['barangay'] ?? 'Biñan',
-            contactNumber: row['contact_number'] ?? '',
-            organization: row['organization'] ?? '',
-            status: row['status'] ?? 'Active',
-            birthdate: row['birthdate'] ?? '1990-01-01',
-            pendingEditJson: row['pending_edit_json'],
+            id: row['id']?.toString() ?? '',
+            username: row['username']?.toString() ?? '',
+            password: row['password']?.toString() ?? '',
+            profileName: row['profile_name']?.toString() ?? '',
+            barangay: row['barangay']?.toString() ?? '',
+            contactNumber: row['contact_number']?.toString() ?? '',
+            organization: row['organization']?.toString() ?? '',
+            status: row['status']?.toString() ?? 'Active',
+            employerName: row['employer_name']?.toString(),
+            birthdate: row['birthday']?.toString() ?? row['birthdate']?.toString(),
+            documentUrl: row['document_url']?.toString(),
+            createdAt: row['created_at'] != null ? DateTime.tryParse(row['created_at'].toString()) : null,
+            pendingEditJson: row['pending_edit_json']?.toString(),
             records: row['records'] != null ? List<String>.from(row['records']) : [],
           ));
         }
@@ -800,6 +803,7 @@ class AccountService extends ChangeNotifier {
         'contact_number': newContact,
         'barangay': newBrgy,
         'organization': newOrg,
+        'birthday': newBday,
         'birthdate': newBday,
         'password': newPass,
         'pending_edit_json': null,

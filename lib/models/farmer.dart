@@ -66,7 +66,9 @@ class Farmer {
   String organization;
   String status; // 'Active', 'Pending', 'Deactivated'
   String? employerName; // Landowner / Employer for Hired Farmworkers
-  String? birthdate; // e.g. '1990-01-01'
+  String? birthdate; // e.g. '08/11/2001'
+  String? documentUrl;
+  DateTime? createdAt;
   String? pendingEditJson; // Requested profile edits awaiting Admin approval
   final List<String> records;
 
@@ -75,12 +77,14 @@ class Farmer {
     required this.username,
     required this.password,
     required this.profileName,
-    this.barangay = 'Biñan',
-    this.contactNumber = '09171234567',
-    this.organization = 'Pagsanjan Farmers Association',
+    this.barangay = '',
+    this.contactNumber = '',
+    this.organization = '',
     this.status = 'Active',
     this.employerName,
-    this.birthdate = '1990-01-01',
+    this.birthdate,
+    this.documentUrl,
+    this.createdAt,
     this.pendingEditJson,
     this.records = const [],
   });
