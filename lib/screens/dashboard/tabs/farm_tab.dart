@@ -73,12 +73,22 @@ class _FarmTabState extends State<FarmTab> {
 
     List<LatLng> registeredLandBoundary = [];
     if (supabaseFarm != null && supabaseFarm.boundaryPoints != null) {
-      try {
-        final List<dynamic> pts = supabaseFarm.boundaryPoints as List<dynamic>;
-        registeredLandBoundary = pts.cast<LatLng>().toList();
-      } catch (_) {
-        if (supabaseFarm.boundaryPoints is List<LatLng>) {
-          registeredLandBoundary = supabaseFarm.boundaryPoints as List<LatLng>;
+      if (supabaseFarm.boundaryPoints is List<LatLng>) {
+        registeredLandBoundary = List<LatLng>.from(supabaseFarm.boundaryPoints as List<LatLng>);
+      } else if (supabaseFarm.boundaryPoints is List) {
+        try {
+          final List<dynamic> pts = supabaseFarm.boundaryPoints as List<dynamic>;
+          for (final pt in pts) {
+            if (pt is LatLng) {
+              registeredLandBoundary.add(pt);
+            } else if (pt is Map) {
+              final lat = (pt['lat'] as num?)?.toDouble();
+              final lng = (pt['lng'] as num?)?.toDouble() ?? (pt['lon'] as num?)?.toDouble();
+              if (lat != null && lng != null) registeredLandBoundary.add(LatLng(lat, lng));
+            }
+          }
+        } catch (e) {
+          debugPrint('Error parsing boundary points in FarmTab: $e');
         }
       }
     }
@@ -99,9 +109,8 @@ class _FarmTabState extends State<FarmTab> {
             ? LatLng(supabaseFarm.latitude, supabaseFarm.longitude)
             : farm.home);
 
-    // REMOVE OLD SAMPLE BLUE POLYGON! Use registered Supabase boundary and GPS location
+    // Keep farm.polygon (the drawn crop planting sub-plot) intact!
     final farmForMap = farm.copyWith(
-      polygon: hasSupabaseBoundary ? registeredLandBoundary : const [],
       home: supabaseCenter,
     );
 

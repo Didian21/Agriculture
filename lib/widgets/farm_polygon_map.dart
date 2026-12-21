@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../core/dss_catalog.dart';
 import '../core/tr.dart';
 import '../main.dart';
 import '../models/farm_record.dart';
+import '../models/farm_store.dart';
 import '../models/pagsanjan_boundary.dart';
 
 /// Mapa ng sariling bukid (satellite) na pwedeng i-zoom at i-edit.
@@ -16,6 +18,7 @@ import '../models/pagsanjan_boundary.dart';
 class FarmPolygonMap extends StatefulWidget {
   final FarmRecord farm;
   final double height;
+  final List<FarmProfile> cropProfiles;
 
   /// Tinatawag kapag pinindot ang "I-save" sa edit mode.
   final void Function(List<LatLng> polygon, LatLng home)? onSave;
@@ -39,6 +42,7 @@ class FarmPolygonMap extends StatefulWidget {
     super.key,
     required this.farm,
     this.height = 300,
+    this.cropProfiles = const [],
     this.outerLandBoundary = const [],
     this.onSave,
     this.onReset,
@@ -73,6 +77,21 @@ class _FarmPolygonMapState extends State<FarmPolygonMap> {
       j = i;
     }
     return inside;
+  }
+
+  String _cropEmoji(String cropId) {
+    final lower = cropId.toLowerCase();
+    if (lower.contains('rice') || lower.contains('palay')) return '🌾';
+    if (lower.contains('talong') || lower.contains('eggplant')) return '🍆';
+    if (lower.contains('kamatis') || lower.contains('tomato')) return '🍅';
+    if (lower.contains('saging') || lower.contains('banana')) return '🍌';
+    if (lower.contains('mais') || lower.contains('corn')) return '🌽';
+    if (lower.contains('kalabasa') || lower.contains('squash')) return '🎃';
+    if (lower.contains('sitaw') || lower.contains('bean')) return '🫛';
+    if (lower.contains('sili') || lower.contains('pepper')) return '🌶️';
+    if (lower.contains('niyog') || lower.contains('coconut')) return '🥥';
+    if (lower.contains('ampalaya')) return '🥒';
+    return '🌱';
   }
 
   bool get _isOutsideOuterBoundary {
@@ -224,17 +243,27 @@ class _FarmPolygonMapState extends State<FarmPolygonMap> {
           FlutterMap(
             mapController: _map,
             options: MapOptions(
-              initialCenter: (widget.outerLandBoundary.length >= 3)
+              initialCenter: (poly.length >= 3)
                   ? (() {
                       double sumLat = 0.0;
                       double sumLng = 0.0;
-                      for (final p in widget.outerLandBoundary) {
+                      for (final p in poly) {
                         sumLat += p.latitude;
                         sumLng += p.longitude;
                       }
-                      return LatLng(sumLat / widget.outerLandBoundary.length, sumLng / widget.outerLandBoundary.length);
+                      return LatLng(sumLat / poly.length, sumLng / poly.length);
                     })()
-                  : widget.farm.center,
+                  : ((widget.outerLandBoundary.length >= 3)
+                      ? (() {
+                          double sumLat = 0.0;
+                          double sumLng = 0.0;
+                          for (final p in widget.outerLandBoundary) {
+                            sumLat += p.latitude;
+                            sumLng += p.longitude;
+                          }
+                          return LatLng(sumLat / widget.outerLandBoundary.length, sumLng / widget.outerLandBoundary.length);
+                        })()
+                      : widget.farm.center),
               initialZoom: 17,
               minZoom: 12,
               maxZoom: 22,
@@ -305,6 +334,53 @@ class _FarmPolygonMapState extends State<FarmPolygonMap> {
                 ])
               else if (poly.length == 2)
                 PolylineLayer(polylines: [Polyline(points: poly, color: _isOutsideOuterBoundary ? Colors.red : const Color(0xFF0284C7), strokeWidth: 2.5)]),
+
+              // CROP LABEL & ICON MARKER AT CENTROID OF THE DRAWN CROP PLOT
+              if (poly.length >= 3 && !_isOutsideOuterBoundary)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: (() {
+                        double sumLat = 0;
+                        double sumLng = 0;
+                        for (final p in poly) {
+                          sumLat += p.latitude;
+                          sumLng += p.longitude;
+                        }
+                        return LatLng(sumLat / poly.length, sumLng / poly.length);
+                      })(),
+                      width: 165,
+                      height: 42,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0F172A),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: const Color(0xFF38BDF8), width: 1.8),
+                            boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_cropEmoji(widget.farm.crop), style: const TextStyle(fontSize: 14)),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  '${dssCropName(widget.farm.crop, isTl(context))} (${area.toStringAsFixed(2)} ha)',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
               if (_editing) MarkerLayer(markers: [for (var i = 0; i < _draft.length; i++) _handle(i)]),
             ],
           ),
